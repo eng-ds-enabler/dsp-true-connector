@@ -74,7 +74,7 @@ only. Terraform rejects combinations other than:
 value is `INTERNAL`. Runtime variables are `AUTH_PROVIDER`, `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID=keycloak-api`, and
 `KEYCLOAK_ADMIN_REALM=connector-admin`. The UI completes Authorization Code with PKCE S256; no client secret goes to
 the browser. Use an image from the
-[UI repository](https://github.com/Engineering-Research-and-Development/dsp-true-connector-ui) with Keycloak login support. The public `keycloak-api` client
+[UI repository](https://github.com/eng-ds-enabler/dsp-true-connector-ui) with Keycloak login support. The public `keycloak-api` client
 must allow each configured origin's exact `/auth/callback` redirect, `/login` post-logout URI, and web origin.
 
 UI behaviour to be aware of:

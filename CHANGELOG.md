@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
+
+### Changed
+- Updated repository and container image references to `eng-ds-enabler` following the repository transfer.
+
 ## [0.7.8-SNAPSHOT] - 26.10.2026. - Keycloak multi realm support
 
 ### Added

@@ -12,7 +12,7 @@ This guide describes how to deploy the **connector module** (and its dependencie
 - `kubectl` installed — [install guide](https://kubernetes.io/docs/tasks/tools/)
 - Kubeconfig configured and accessible
 - Docker image of the connector available in a registry
-  (e.g. `ghcr.io/engineering-research-and-development/dsp-true-connector:<tag>`)
+  (e.g. `ghcr.io/eng-ds-enabler/dsp-true-connector:<tag>`)
 - TLS certificates / keystores ready (`.jks` files) in `terraform/app-resources/cert/`
 
 ---
@@ -34,8 +34,8 @@ Configure deployment variables by creating or editing `terraform.tfvars`:
 # Docker Images
 mongodb_image      = "mongo:7.0.12"
 rustfs_image        = "rustfs/rustfs:1.0.0-rc.6"
-connector_image    = "ghcr.io/engineering-research-and-development/dsp-true-connector:test"
-connector_ui_image = "ghcr.io/engineering-research-and-development/dsp-true-connector-ui:<tag>"
+connector_image    = "ghcr.io/eng-ds-enabler/dsp-true-connector:test"
+connector_ui_image = "ghcr.io/eng-ds-enabler/dsp-true-connector-ui:<tag>"
 
 # Connector authentication (see section 1c)
 auth_provider = "INTERNAL"   # INTERNAL | DISABLED | KEYCLOAK
@@ -116,7 +116,7 @@ environment variables, not in `terraform.tfvars`.
 
 Terraform passes `AUTH_PROVIDER`, `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID=keycloak-api`, and
 `KEYCLOAK_ADMIN_REALM=connector-admin` to the UI pods. The UI image must come from the
-[UI repository](https://github.com/Engineering-Research-and-Development/dsp-true-connector-ui) with Keycloak login
+[UI repository](https://github.com/eng-ds-enabler/dsp-true-connector-ui) with Keycloak login
 support. In Keycloak mode the UI pod fails at startup if any of those settings is missing. Its login page lists
 tenants from the connector's public `/public/tenant` endpoint, which the UI nginx configuration proxies (see
 section 2).
