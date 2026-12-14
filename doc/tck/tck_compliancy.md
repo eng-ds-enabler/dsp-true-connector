@@ -14,7 +14,7 @@ Other important notice is that it will load services based on profile, which wil
 
 This scenario test the DSP TRUEConnector against TCK in a Dockerized environment using GitHub Action workflow.
 
-[GitHub Action workflow](https://github.com/Engineering-Research-and-Development/dsp-true-connector/actions/workflows/tck_compliance.yml)
+[GitHub Action workflow](https://github.com/eng-ds-enabler/dsp-true-connector/actions/workflows/tck_compliance.yml)
 
 ### CMD
 
