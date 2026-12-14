@@ -4,6 +4,10 @@ on:
   push:
     branches: [ "feature/*", "hotfix/*", "fix/*" ]
 
+permissions:
+  contents: read
+  packages: read
+
 jobs:
   build-and-push-image:
     runs-on: ubuntu-latest
@@ -16,7 +20,7 @@ jobs:
 
     env:
       REGISTRY: ghcr.io
-      IMAGE_NAME: engineering-research-and-development/dsp-true-connector
+      IMAGE_NAME: eng-ds-enabler/dsp-true-connector
 
     steps:
       - name: Checkout repository
@@ -62,6 +66,13 @@ jobs:
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker container for negotiation-api-without-counteroffer-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
@@ -109,6 +120,13 @@ jobs:
       - name: Git Checkout
         uses: actions/checkout@v6
 
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Run docker container for negotiation-api-with-counteroffer-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
 
@@ -154,6 +172,13 @@ jobs:
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker container for datatransfer-api-http-pull-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
@@ -201,6 +226,13 @@ jobs:
       - name: Git Checkout
         uses: actions/checkout@v6
 
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Run docker container for datatransfer-api-http-push-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
 
@@ -246,6 +278,13 @@ jobs:
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker container for api-endpoints-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
@@ -296,6 +335,13 @@ jobs:
       - name: Git Checkout
         uses: actions/checkout@v6
 
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Run docker container for dataset-api-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
 
@@ -341,6 +387,13 @@ jobs:
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker container for connector-tests
         run: docker compose -f ./ci/docker/docker-compose.yml --env-file ./ci/docker/.env up -d
