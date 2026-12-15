@@ -99,4 +99,4 @@ store provenance attestations as untagged manifests.
 ## Related
 - Decisions: [D-TEC-002 Testcontainers for integration testing](D-TEC-002-testcontainers-integration-testing.md)
 - Docs: [doc/gha/INTEGRATION_TESTS_GUIDE.md](../../gha/INTEGRATION_TESTS_GUIDE.md), [doc/gha/README.md](../../gha/README.md)
-- Tickets: [#397 DCP v1.0.1 spec gap remediation roadmap](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/397) (parallel ticket branches)
+- Tickets: [#397 DCP v1.0.1 spec gap remediation roadmap](https://github.com/eng-ds-enabler/dsp-true-connector/issues/397) (parallel ticket branches)

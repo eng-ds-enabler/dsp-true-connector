@@ -111,7 +111,7 @@ chains into the library without a configuration change.
   [dcp/dcp-issuer/API.md](../../../dcp/dcp-issuer/API.md#authentication),
   [dcp/doc/DCP_SPEC_GAPS.md](../../../dcp/doc/DCP_SPEC_GAPS.md),
   [dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md](../../../dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md)
-- Tickets: [#405](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/405),
-  [#445](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/445),
-  [#426](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/426),
-  [#397](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/397)
+- Tickets: [#405](https://github.com/eng-ds-enabler/dsp-true-connector/issues/405),
+  [#445](https://github.com/eng-ds-enabler/dsp-true-connector/issues/445),
+  [#426](https://github.com/eng-ds-enabler/dsp-true-connector/issues/426),
+  [#397](https://github.com/eng-ds-enabler/dsp-true-connector/issues/397)

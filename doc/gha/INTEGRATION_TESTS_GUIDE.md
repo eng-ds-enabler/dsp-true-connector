@@ -65,14 +65,14 @@ pushes `test`.
 - Runs `mvn -B clean package -DskipTests -pl connector -am`: the connector and the modules it
   depends on, without tests (those run in `maven-verify`).
 - Builds `connector/Dockerfile` with `no-cache: true` and pushes the `ci-<run_id>-<sha>` tag to
-  `ghcr.io/engineering-research-and-development/dsp-true-connector`. The Dockerfile copies the jars
+  `ghcr.io/eng-ds-enabler/dsp-true-connector`. The Dockerfile copies the jars
   with `COPY --chown` instead of a later `chown -R`, which would store the dependency jars twice.
 
 ### 3. `build-dcp-issuer-image`
 - Checks out the repository, sets up JDK 21 with the Maven cache.
 - Runs `mvn -B clean package -DskipTests --file dcp/pom.xml`.
 - Builds `dcp/dcp-issuer/Dockerfile` and pushes the `ci-<run_id>-<sha>` tag to
-  `ghcr.io/engineering-research-and-development/dcp-issuer`.
+  `ghcr.io/eng-ds-enabler/dcp-issuer`.
 
 The three jobs above run in parallel.
 

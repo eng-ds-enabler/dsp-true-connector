@@ -19,7 +19,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  CONNECTOR_IMAGE_NAME: engineering-research-and-development/dsp-true-connector
+  CONNECTOR_IMAGE_NAME: eng-ds-enabler/dsp-true-connector
   DCP_ISSUER_IMAGE_NAME: dcp-issuer
 
 jobs:

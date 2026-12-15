@@ -2,7 +2,7 @@
 
 This guide explains how to run the GitHub Actions integration tests on your local machine for development and debugging.
 
-> **Image tags.** The CI compose files reference `ghcr.io/engineering-research-and-development/<image>:${IMAGE_TAG:-test}`.
+> **Image tags.** The CI compose files reference `ghcr.io/eng-ds-enabler/<image>:${IMAGE_TAG:-test}`.
 > Locally `IMAGE_TAG` is normally unset, so build your images with the `:test` tag as shown below.
 > To run against the exact images of one CI run, set `IMAGE_TAG=ci-<run_id>-<sha>` before `docker compose up`.
 > See [INTEGRATION_TESTS_GUIDE.md](INTEGRATION_TESTS_GUIDE.md#image-tags).
@@ -92,7 +92,7 @@ cd connector
 mvn clean package -DskipTests
 
 # Build Docker image
-docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:test .
+docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:test .
 ```
 
 ### Step 2: Start Services
@@ -152,7 +152,7 @@ mvn clean package -DskipTests
 cd dcp-issuer
 
 # Build Docker image
-docker build -t ghcr.io/engineering-research-and-development/dcp-issuer:test .
+docker build -t ghcr.io/eng-ds-enabler/dcp-issuer:test .
 ```
 
 **Note**: We build the entire `dcp` parent module to ensure all inter-module dependencies (like `dcp-common`) are available.
@@ -162,7 +162,7 @@ docker build -t ghcr.io/engineering-research-and-development/dcp-issuer:test .
 ```bash
 cd ../../connector
 mvn clean package -DskipTests
-docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:test .
+docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:test .
 ```
 
 ### Step 3: Start DCP Services
@@ -263,7 +263,7 @@ docker ps
 cd dcp
 mvn clean package -DskipTests
 cd dcp-issuer
-docker build -t ghcr.io/engineering-research-and-development/dcp-issuer:test .
+docker build -t ghcr.io/eng-ds-enabler/dcp-issuer:test .
 ```
 
 ### 4. Start Services
@@ -568,7 +568,7 @@ mvn -T 4 clean package -DskipTests
 
 ```bash
 # Tag images to avoid rebuilds
-docker tag ghcr.io/engineering-research-and-development/dcp-issuer:test ghcr.io/engineering-research-and-development/dcp-issuer:latest
+docker tag ghcr.io/eng-ds-enabler/dcp-issuer:test ghcr.io/eng-ds-enabler/dcp-issuer:latest
 
 # Use -SkipBuild flag
 .\test-workflow-locally.ps1 -SkipBuild
@@ -648,7 +648,7 @@ The automated script provides detailed output:
 | Error | Meaning | Solution |
 |-------|---------|----------|
 | "Docker is not running" | Docker daemon not started | Start Docker Desktop |
-| "Image ghcr.io/engineering-research-and-development/dcp-issuer:test not found" | Image not built | Remove `-SkipBuild` flag |
+| "Image ghcr.io/eng-ds-enabler/dcp-issuer:test not found" | Image not built | Remove `-SkipBuild` flag |
 | "Health check failed" | Service not ready | Check logs, increase wait time |
 | "VCs not obtained" | VC test failed | Check DCP Issuer logs |
 | "Port already in use" | Conflicting service | Stop conflicting service or change ports |

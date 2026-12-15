@@ -136,7 +136,7 @@ Whether you're working on TRUE Connector, building your own DCP-compliant system
 
 ### For TRUE Connector Users
 - 📖 [TRUE Connector Documentation](../README.md)
-- 🐛 [Issue Tracker](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues)
+- 🐛 [Issue Tracker](https://github.com/eng-ds-enabler/dsp-true-connector/issues)
 
 ### For DCP Community
 - 📖 [DCP Specification](https://eclipse-dataspace-dcp.github.io/decentralized-claims-protocol/v1.0/)

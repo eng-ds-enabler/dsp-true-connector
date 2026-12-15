@@ -24,7 +24,7 @@ DSP TRUEConnector is licensed under the Apache 2.0 License - see the [LICENSE fi
   - Other technologies/Protocols used: Dataspace Protocol, HTTPS, sftp, DCAT-AP
     - Useful Tools: Postman, Robo 3T (or any other MongoDB visualization tool)
   - [Repository source code and versioning](https://github.com/eng-ds-enabler/dsp-true-connector)
-  - [Task Management and Monitoring](https://github.com/users/Engineering-Research-and-Development/projects/2)
+  - [Task Management and Monitoring](https://github.com/users/eng-ds-enabler/projects/2)
   - [CI/CD](https://github.com/eng-ds-enabler/dsp-true-connector/actions)
   - Deploy management: Not yet, planned to be dockerized and maybe some cloud solution
 

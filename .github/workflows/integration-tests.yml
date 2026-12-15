@@ -16,8 +16,8 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  CONNECTOR_IMAGE_NAME: engineering-research-and-development/dsp-true-connector
-  DCP_ISSUER_IMAGE_NAME: engineering-research-and-development/dcp-issuer
+  CONNECTOR_IMAGE_NAME: eng-ds-enabler/dsp-true-connector
+  DCP_ISSUER_IMAGE_NAME: eng-ds-enabler/dcp-issuer
   # Per-run image tag. Test jobs pull this tag, so parallel runs on different branches never
   # test each other's images. ":test" (manual TCK run, Terraform) is moved to this run's images
   # by the publish-test-tag job, only after every test job is green.
