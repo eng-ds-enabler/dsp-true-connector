@@ -102,7 +102,7 @@ The UI performs the browser authorization-code flow with PKCE S256; the connecto
 UIs receive only the public runtime settings `AUTH_PROVIDER`, `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID=keycloak-api`, and
 `KEYCLOAK_ADMIN_REALM=connector-admin`. No client secret is passed to the UI. For Keycloak login, use an image built
 from the
-[UI repository](https://github.com/Engineering-Research-and-Development/dsp-true-connector-ui) with Keycloak login support. The configured UI origins
+[UI repository](https://github.com/eng-ds-enabler/dsp-true-connector-ui) with Keycloak login support. The configured UI origins
 (`connector_a_ui_origin` and `connector_b_ui_origin`, defaulting to `http://localhost:4200` and
 `http://localhost:4300`) must be allowed by the public `keycloak-api` client: exact `<origin>/auth/callback`
 redirects, `<origin>/login` post-logout destinations, and matching web origins.
@@ -195,15 +195,15 @@ it explicitly.
 
 1. Build your image locally:
    ```sh
-   docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:local ./connector
+   docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:local ./connector
    ```
 2. Load it into the running Kind cluster (cluster must already exist, e.g. after a previous `terraform apply`):
    ```sh
-   kind load docker-image ghcr.io/engineering-research-and-development/dsp-true-connector:local --name dsp-cluster
+   kind load docker-image ghcr.io/eng-ds-enabler/dsp-true-connector:local --name dsp-cluster
    ```
 3. Point Terraform at the local tag, either via `-var` or in `terraform.tfvars`:
    ```sh
-   terraform apply -var="connector_image=ghcr.io/engineering-research-and-development/dsp-true-connector:local"
+   terraform apply -var="connector_image=ghcr.io/eng-ds-enabler/dsp-true-connector:local"
    ```
 4. Ensure the deployment does not try to pull from the registry. In `modules/connector/main.tf`, set:
    ```hcl

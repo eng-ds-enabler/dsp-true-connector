@@ -1,8 +1,8 @@
 # Docker Images Configuration
 mongodb_image      = "mongo:7.0.12"
 rustfs_image       = "rustfs/rustfs:1.0.0-rc.6"
-connector_image    = "ghcr.io/engineering-research-and-development/dsp-true-connector:test"
-connector_ui_image = "ghcr.io/engineering-research-and-development/dsp-true-connector-ui:test"
+connector_image    = "ghcr.io/eng-ds-enabler/dsp-true-connector:test"
+connector_ui_image = "ghcr.io/eng-ds-enabler/dsp-true-connector-ui:test"
 
 # Connector authentication and optional Keycloak configuration
 auth_provider           = "INTERNAL"
