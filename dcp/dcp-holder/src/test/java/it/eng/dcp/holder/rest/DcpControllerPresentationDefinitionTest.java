@@ -77,7 +77,7 @@ class DcpControllerPresentationDefinitionTest {
         assertEquals(501, response.getStatusCode().value());
         assertEquals(DcpController.PRESENTATION_DEFINITION_NOT_SUPPORTED, response.getBody());
         verify(holderService, never()).createPresentation(any(), any(), any());
-        verify(holderService, never()).checkRateLimit(anyString());
+        verify(holderService, never()).checkRateLimit(any(), any());
     }
 
     @Test

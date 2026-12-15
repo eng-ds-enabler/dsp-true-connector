@@ -115,7 +115,7 @@ class HolderServiceCredentialOfferTest {
         assertThrows(SecurityException.class, () -> holderService.authorizeCredentialOffer(" ", ISSUER_DID, participant));
 
         verify(tokenService, never()).validateToken(anyString(), eq(participant));
-        verify(auditPublisher, times(2)).publishEvent(eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
+        verify(auditPublisher, times(2)).publishEvent(any(), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
                 any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -136,7 +136,7 @@ class HolderServiceCredentialOfferTest {
         assertThrows(CredentialOfferForbiddenException.class,
                 () -> holderService.authorizeCredentialOffer(TOKEN, ISSUER_DID, participant));
         verify(issuerTrustService, never()).isTrustedIssuer(anyString());
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
                 any(), any(), any(), eq(OTHER_DID), any(), any(), any());
     }
 
@@ -148,7 +148,7 @@ class HolderServiceCredentialOfferTest {
 
         assertThrows(CredentialOfferForbiddenException.class,
                 () -> holderService.authorizeCredentialOffer(TOKEN, OTHER_DID, participant));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
                 any(), any(), any(), eq(OTHER_DID), any(), any(), any());
     }
 

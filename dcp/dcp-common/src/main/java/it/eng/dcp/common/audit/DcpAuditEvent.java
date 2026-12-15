@@ -1,7 +1,6 @@
 package it.eng.dcp.common.audit;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import it.eng.dcp.common.participant.ParticipantContext;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidationException;
@@ -31,6 +30,7 @@ import java.util.stream.Collectors;
  * <p>Use {@link Builder#newInstance()} to construct instances:
  * <pre>{@code
  * DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+ *         .participantContextId(participant.id())
  *         .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
  *         .description("Credential MembershipCredential saved")
  *         .source("holder")
@@ -54,9 +54,8 @@ public class DcpAuditEvent {
     private String id;
 
     /**
-     * Identifier of the participant context the event is attributed to. Defaults to
-     * {@link ParticipantContext#DEFAULT_ID} in {@link Builder#build()} when not set explicitly;
-     * per-event participant attribution is completed in a follow-up (see issue #428).
+     * Identifier of the participant context the event is attributed to. Required: it is set on the
+     * publishing thread, so an event persisted asynchronously still carries the participant it belongs to.
      */
     @JsonIgnore
     @NotNull
@@ -126,7 +125,6 @@ public class DcpAuditEvent {
 
         /**
          * Sets the identifier of the participant context this event is attributed to.
-         * When not called, {@link #build()} defaults it to {@link ParticipantContext#DEFAULT_ID}.
          *
          * @param participantContextId the owning participant context identifier
          * @return this builder
@@ -181,12 +179,9 @@ public class DcpAuditEvent {
          * {@link DcpAuditEvent#timestamp} to the current UTC instant.
          *
          * @return the built {@link DcpAuditEvent}
-         * @throws ValidationException if any constraint is violated
+         * @throws ValidationException if any constraint is violated, including a missing participant context ID
          */
         public DcpAuditEvent build() {
-            if (event.participantContextId == null) {
-                event.participantContextId = ParticipantContext.DEFAULT_ID;
-            }
             Set<ConstraintViolation<DcpAuditEvent>> violations =
                     Validation.buildDefaultValidatorFactory().getValidator().validate(event);
             if (!violations.isEmpty()) {

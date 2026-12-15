@@ -16,8 +16,8 @@ class JtiReplayCacheTest {
         InMemoryJtiReplayCache cache = new InMemoryJtiReplayCache();
         String jti = "jti-1";
         Instant exp = Instant.now().plusSeconds(60);
-        cache.checkAndPut(jti, exp);
-        assertThrows(IllegalStateException.class, () -> cache.checkAndPut(jti, exp));
+        cache.checkAndPut("default", jti, exp);
+        assertThrows(IllegalStateException.class, () -> cache.checkAndPut("default", jti, exp));
     }
 
     @Test
@@ -26,11 +26,11 @@ class JtiReplayCacheTest {
         InMemoryJtiReplayCache cache = new InMemoryJtiReplayCache();
         String jti = "jti-2";
         Instant exp = Instant.now().plusMillis(200);
-        cache.checkAndPut(jti, exp);
+        cache.checkAndPut("default", jti, exp);
         // wait for expiry
         Thread.sleep(300);
         Instant newExp = Instant.now().plusSeconds(60);
-        cache.checkAndPut(jti, newExp); // should not throw
+        cache.checkAndPut("default", jti, newExp); // should not throw
     }
 }
 

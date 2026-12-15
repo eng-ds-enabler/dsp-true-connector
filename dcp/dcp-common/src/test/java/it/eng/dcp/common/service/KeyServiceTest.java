@@ -157,6 +157,7 @@ class KeyServiceTest {
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         ArgumentCaptor<String> requestIdCaptor = ArgumentCaptor.forClass(String.class);
         verify(auditPublisher).publishEvent(
+                any(),
                 typeCaptor.capture(),
                 any(String.class),
                 eq("common"),

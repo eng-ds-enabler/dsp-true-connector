@@ -57,6 +57,16 @@ public class IssuerIdentity {
     }
 
     /**
+     * Returns the configured participant context ID of the Issuer without resolving the participant, so it
+     * can attribute events even when the Issuer identity is not configured.
+     *
+     * @return the participant context ID
+     */
+    public String participantContextId() {
+        return participantId;
+    }
+
+    /**
      * Returns the Issuer DID.
      *
      * @return the DID

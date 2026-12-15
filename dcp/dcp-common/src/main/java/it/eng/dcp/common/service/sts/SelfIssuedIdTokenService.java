@@ -148,6 +148,7 @@ public class SelfIssuedIdTokenService {
 
             String serialized = jwt.serialize();
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_ISSUED,
                     "Self-issued ID token issued for audience: " + audienceDid,
                     "common",
@@ -156,6 +157,7 @@ public class SelfIssuedIdTokenService {
             return serialized;
         } catch (JOSEException e) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Failed to create and sign token for audience: " + audienceDid + ": " + e.getMessage(),
                     "common",
@@ -274,13 +276,14 @@ public class SelfIssuedIdTokenService {
             try {
                 // Keep the jti for as long as the token is accepted (exp + skew), so it cannot be
                 // replayed inside the clock-skew window after exp
-                jtiCache.checkAndPut(jti, exp.toInstant().plusSeconds(clockSkewSeconds));
+                jtiCache.checkAndPut(participant.id(), jti, exp.toInstant().plusSeconds(clockSkewSeconds));
             } catch (IllegalStateException e) {
                 throw new SecurityException("jti has already been used", e);
             }
 
             log.debug("Token validation successful for subject: {}", subject);
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.SELF_ISSUED_TOKEN_VALIDATED,
                     "Self-issued ID token validated for subject: " + subject,
                     "common",
@@ -290,6 +293,7 @@ public class SelfIssuedIdTokenService {
         } catch (SecurityException e) {
             log.warn("Token validation failed: {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed: " + e.getMessage(),
                     "common",
@@ -299,6 +303,7 @@ public class SelfIssuedIdTokenService {
         } catch (DidResolutionException e) {
             log.warn("Token validation failed - DID resolution error: {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed - DID resolution error: " + e.getMessage(),
                     "common",
@@ -308,6 +313,7 @@ public class SelfIssuedIdTokenService {
         } catch (JOSEException e) {
             log.warn("Token validation failed - signature verification error: {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed - signature verification error: " + e.getMessage(),
                     "common",
@@ -317,6 +323,7 @@ public class SelfIssuedIdTokenService {
         } catch (ParseException e) {
             log.error("Token validation failed - parse/crypto error: {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed - invalid token format: " + e.getMessage(),
                     "common",
@@ -414,6 +421,7 @@ public class SelfIssuedIdTokenService {
 
             String serialized = jwt.serialize();
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_ISSUED,
                     "Self-issued ID token issued for audience: " + audienceDid,
                     "common",
@@ -496,6 +504,7 @@ public class SelfIssuedIdTokenService {
             jwt.sign(signer);
             String serialized = jwt.serialize();
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_ISSUED,
                     "Access token issued for verifier: " + verifierDid,
                     "common",
@@ -506,6 +515,7 @@ public class SelfIssuedIdTokenService {
             return serialized;
         } catch (JOSEException e) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Failed to sign access token for verifier: " + verifierDid + ": " + e.getMessage(),
                     "common",
@@ -592,17 +602,17 @@ public class SelfIssuedIdTokenService {
             log.debug("Access token validated for verifier: {}", expectedVerifierDid);
             return claims;
         } catch (SecurityException e) {
-            auditAccessTokenRejected(e.getMessage());
+            auditAccessTokenRejected(participant, e.getMessage());
             throw e;
         } catch (DidResolutionException e) {
             String reason = "Failed to resolve DID: " + e.getMessage();
-            auditAccessTokenRejected(reason);
+            auditAccessTokenRejected(participant, reason);
             throw new SecurityException(reason, e);
         } catch (JOSEException e) {
-            auditAccessTokenRejected("Invalid access token signature");
+            auditAccessTokenRejected(participant, "Invalid access token signature");
             throw new SecurityException("Invalid access token signature", e);
         } catch (ParseException e) {
-            auditAccessTokenRejected("Invalid access token format");
+            auditAccessTokenRejected(participant, "Invalid access token format");
             throw new SecurityException("Invalid access token format", e);
         }
     }
@@ -610,11 +620,13 @@ public class SelfIssuedIdTokenService {
     /**
      * Logs and audits a rejected access token.
      *
+     * @param participant the participant the access token was presented to
      * @param reason the rejection reason, without token content
      */
-    private void auditAccessTokenRejected(String reason) {
+    private void auditAccessTokenRejected(ParticipantContext participant, String reason) {
         log.warn("Access token validation failed: {}", reason);
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                 "Access token validation failed: " + reason,
                 "common",

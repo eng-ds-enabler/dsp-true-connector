@@ -1004,6 +1004,24 @@ In path mode `Tenant.participantId` must equal the tenant DID (`did:web:<host>:<
 `assigner`/`assignee` match the authenticated identity: tenant creation defaults it to the DID, rejects a different
 value with HTTP 400, and startup logs a WARN for each enabled tenant that mismatches (#479). `fixed` mode is unchanged.
 
+### DCP replay protection and rate limiting
+
+Every Self-Issued ID Token validated by `SelfIssuedIdTokenService` must carry a `jti` that was not used before
+(DCP v1.0.1 §4.3.3). The `jti` is recorded in MongoDB by `MongoJtiReplayCache`, collection
+`dcp_jti_replay_cache`, with one document per participant context ID and `jti`:
+
+- **Shared across replicas.** All connector replicas on the same database see the same entries, so a token
+  accepted by one replica is rejected (401) by every other replica. The check and the insert are one atomic
+  upsert; a duplicate key means replay.
+- **Lifetime.** An entry is kept until the token's `exp` plus `dcp.clock-skew-seconds` (default 120), the last
+  instant the token is accepted. A TTL index on `expiresAt`, created at startup, removes expired entries; an
+  expired entry the TTL monitor has not removed yet does not block the `jti`.
+- **Participant scope.** The same `jti` presented to another participant is independent.
+
+Presentation query rate limiting (`PresentationRateLimiter`, 5 queries per minute) is keyed by participant
+context ID and Verifier DID and stays per replica. DCP audit events carry the participant context ID they
+belong to (see [`dcp/doc/audit-events.md`](../dcp/doc/audit-events.md)).
+
 ---
 
 ## DCP Issuer Administration API (standalone Issuer)

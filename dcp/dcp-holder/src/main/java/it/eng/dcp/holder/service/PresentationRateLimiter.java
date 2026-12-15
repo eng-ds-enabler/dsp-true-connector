@@ -1,4 +1,3 @@
-// ...existing code...
 package it.eng.dcp.holder.service;
 
 import org.springframework.stereotype.Service;
@@ -9,14 +8,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Simple token-bucket rate limiter keyed by holder DID.
+ * Simple token-bucket rate limiter keyed by participant context ID and caller DID, so the traffic one
+ * participant receives does not consume another participant's budget. State is per replica.
  * Configurable per-bucket capacity and refill period (tokens per refill interval).
  * This is intentionally simple and in-memory; for production a distributed store (Redis) is recommended.
  */
 @Service
 public class PresentationRateLimiter {
 
-    private final Map<String, TokenBucket> buckets = new ConcurrentHashMap<>();
+    private final Map<BucketKey, TokenBucket> buckets = new ConcurrentHashMap<>();
 
     // defaults: capacity 5 tokens, refill 5 tokens per minute
     private final int capacity = 5;
@@ -24,14 +24,23 @@ public class PresentationRateLimiter {
     private final Duration refillPeriod = Duration.ofMinutes(1);
 
     /**
-     * Try to consume a single token for the given holderDid. Returns true if allowed, false if rate limited.
-     * @param holderDid the holder DID to rate limit
-     * @return true if token consumed (allowed), false if rate limited
+     * Try to consume a single token for the caller within a participant. Returns true if allowed, false if rate limited.
+     *
+     * @param participantContextId the participant whose Credential Service is called
+     * @param callerDid the DID of the caller to rate limit
+     * @return true if token consumed (allowed), false if rate limited or a key part is missing
      */
-    public boolean tryConsume(String holderDid) {
-        if (holderDid == null || holderDid.isBlank()) return false;
-        TokenBucket b = buckets.computeIfAbsent(holderDid, k -> new TokenBucket(capacity, refillTokens, refillPeriod));
+    public boolean tryConsume(String participantContextId, String callerDid) {
+        if (participantContextId == null || participantContextId.isBlank()
+                || callerDid == null || callerDid.isBlank()) {
+            return false;
+        }
+        TokenBucket b = buckets.computeIfAbsent(new BucketKey(participantContextId, callerDid),
+                k -> new TokenBucket(capacity, refillTokens, refillPeriod));
         return b.tryConsume();
+    }
+
+    private record BucketKey(String participantContextId, String callerDid) {
     }
 
     // simple token bucket implementation

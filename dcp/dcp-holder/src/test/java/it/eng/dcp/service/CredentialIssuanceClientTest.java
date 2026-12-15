@@ -305,7 +305,7 @@ class CredentialIssuanceClientTest {
                 any(Map.class), isNull(), eq(IssuerMetadata.class));
 
         var typeCaptor = org.mockito.ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.ISSUER_METADATA_FETCHED, typeCaptor.getValue());
     }
 
@@ -374,7 +374,7 @@ class CredentialIssuanceClientTest {
         verify(tokenService).createAndSignToken("did:web:issuer.example.com", "holder-access-token", participant);
 
         var typeCaptor = org.mockito.ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_REQUESTED, typeCaptor.getValue());
     }
 
@@ -393,7 +393,7 @@ class CredentialIssuanceClientTest {
         assertThrows(RuntimeException.class, () -> client.requestCredential(List.of("cred1"), participant));
 
         var typeCaptor = org.mockito.ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_REQUEST_FAILED, typeCaptor.getValue());
     }
 
@@ -582,7 +582,7 @@ class CredentialIssuanceClientTest {
         assertNotNull(client.getIssuerMetadataOf(offeringIssuer, participant));
 
         verify(didResolverService, never()).fetchDidDocumentCached(eq("did:web:issuer.example.com"));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.ISSUER_METADATA_FETCHED), any(), any(), any(),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.ISSUER_METADATA_FETCHED), any(), any(), any(),
                 eq(offeringIssuer), any(), any(), any());
     }
 

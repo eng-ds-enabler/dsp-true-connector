@@ -45,6 +45,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SelfIssuedIdTokenServiceTest {
+    private static final String PARTICIPANT_ID = "participant-a";
     private static final String CONNECTOR_DID = "did:web:test:verifier";
     private static final String SUBJECT_DID = "did:web:test:subject";
     private static final String KID = "test-key";
@@ -66,6 +67,7 @@ class SelfIssuedIdTokenServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         service = new SelfIssuedIdTokenService(didResolver, jtiCache, keyService, auditPublisher);
+        lenient().when(config.id()).thenReturn(PARTICIPANT_ID);
 
         // Generate EC key for signing and verification
         KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
@@ -106,12 +108,13 @@ class SelfIssuedIdTokenServiceTest {
         JWTClaimsSet claims = baseClaims().build();
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(SUBJECT_DID, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doNothing().when(jtiCache).checkAndPut(anyString(), any());
+        doNothing().when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
 
         assertEquals(claims.getJWTID(), service.validateToken(jwt, config).getJWTID());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         verify(auditPublisher).publishEvent(
+                any(),
                 typeCaptor.capture(),
                 any(String.class),
                 eq("common"),
@@ -129,6 +132,7 @@ class SelfIssuedIdTokenServiceTest {
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
         verify(auditPublisher).publishEvent(
+                any(),
                 typeCaptor.capture(),
                 any(String.class),
                 eq("common"),
@@ -188,7 +192,7 @@ class SelfIssuedIdTokenServiceTest {
 
         Exception ex = assertThrows(SecurityException.class, () -> service.validateToken(tampered, config));
         assertTrue(ex.getMessage().contains("Invalid signature"));
-        verify(jtiCache, never()).checkAndPut(anyString(), any());
+        verify(jtiCache, never()).checkAndPut(any(), any(), any());
     }
 
     @Test
@@ -232,7 +236,7 @@ class SelfIssuedIdTokenServiceTest {
 
         Exception ex = assertThrows(SecurityException.class, () -> service.validateToken(jwt, config));
         assertTrue(ex.getMessage().contains("Failed to resolve DID"));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED), anyString(), eq("common"),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED), anyString(), eq("common"),
                 isNull(), isNull(), isNull(), isNull(), any(Map.class));
     }
 
@@ -335,7 +339,7 @@ class SelfIssuedIdTokenServiceTest {
         JWTClaimsSet claims = baseClaims().build();
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(SUBJECT_DID, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doThrow(new IllegalStateException("replay")).when(jtiCache).checkAndPut(anyString(), any());
+        doThrow(new IllegalStateException("replay")).when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
         Exception ex = assertThrows(SecurityException.class, () -> service.validateToken(jwt, config));
         assertTrue(ex.getMessage().contains("jti has already been used"));
     }
@@ -361,7 +365,7 @@ class SelfIssuedIdTokenServiceTest {
         service.validateToken(jwt, config);
 
         ArgumentCaptor<Instant> expiry = ArgumentCaptor.forClass(Instant.class);
-        verify(jtiCache).checkAndPut(eq(JTI), expiry.capture());
+        verify(jtiCache).checkAndPut(eq(PARTICIPANT_ID), eq(JTI), expiry.capture());
         assertEquals(exp.plusSeconds(SelfIssuedIdTokenService.DEFAULT_CLOCK_SKEW_SECONDS), expiry.getValue());
     }
 
@@ -378,7 +382,7 @@ class SelfIssuedIdTokenServiceTest {
 
         service.validateToken(jwt, config);
 
-        verify(jtiCache).checkAndPut(JTI, exp.plusSeconds(30));
+        verify(jtiCache).checkAndPut(PARTICIPANT_ID, JTI, exp.plusSeconds(30));
     }
 
     @Test
@@ -466,7 +470,7 @@ class SelfIssuedIdTokenServiceTest {
         
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(encodedDid, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doNothing().when(jtiCache).checkAndPut(anyString(), any());
+        doNothing().when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
         
         JWTClaimsSet result = service.validateToken(jwt, config);
         assertEquals(encodedDid, result.getIssuer());
@@ -496,7 +500,7 @@ class SelfIssuedIdTokenServiceTest {
         
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(SUBJECT_DID, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doNothing().when(jtiCache).checkAndPut(anyString(), any());
+        doNothing().when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
         
         // Should succeed because compareDids handles encoded/decoded formats
         JWTClaimsSet result = encodedService.validateToken(jwt, config);
@@ -527,7 +531,7 @@ class SelfIssuedIdTokenServiceTest {
         
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(SUBJECT_DID, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doNothing().when(jtiCache).checkAndPut(anyString(), any());
+        doNothing().when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
         
         // Should succeed because compareDids handles encoded/decoded formats
         JWTClaimsSet result = decodedService.validateToken(jwt, config);
@@ -560,7 +564,7 @@ class SelfIssuedIdTokenServiceTest {
         
         String jwt = createJwt(claims, ecJwk);
         when(didResolver.resolvePublicKey(encodedIssuerDid, KID, "capabilityInvocation")).thenReturn(ecJwk);
-        doNothing().when(jtiCache).checkAndPut(anyString(), any());
+        doNothing().when(jtiCache).checkAndPut(eq(PARTICIPANT_ID), anyString(), any());
         
         // Should succeed - this is the exact scenario from debug log
         JWTClaimsSet result = holderService.validateToken(jwt, config);
@@ -739,7 +743,7 @@ class SelfIssuedIdTokenServiceTest {
     void validateAccessToken_rejection_isAudited() throws Exception {
         String token = createAccessJwt(accessClaims().build(), ecJwk, null);
         assertThrows(SecurityException.class, () -> service.validateAccessToken(token, VERIFIER_DID, config));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED), anyString(), eq("common"),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED), anyString(), eq("common"),
                 isNull(), isNull(), isNull(), isNull(), any(Map.class));
     }
 
