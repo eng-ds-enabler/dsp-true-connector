@@ -11,6 +11,7 @@ import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.auth.M2mTokenCache;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.keycloak.KeycloakAuthenticationService;
+import it.eng.tools.service.TenantContextHolder;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -163,6 +164,44 @@ class CredentialUtilsTest {
     }
 
     @Test
+    @DisplayName("fixed mode issues the VP JWT for the configured participant even when a tenant is in context")
+    void fixedModeIgnoresTenantContextForOutboundParticipant() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.FIXED);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            TenantContextHolder.setTenantId("engineering-a");
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            verify(participantContextProvider).findEnabled("default");
+            verify(participantContextProvider, never()).findEnabled("engineering-a");
+        } finally {
+            TenantContextHolder.clear();
+            server.stop(0);
+        }
+    }
+
+    @Test
     @DisplayName("path mode issues the VP JWT on behalf of the calling tenant, not the static default participant")
     void pathModeResolvesParticipantFromCurrentTenantContext() throws Exception {
         dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
@@ -189,7 +228,7 @@ class CredentialUtilsTest {
         server.start();
 
         try {
-            it.eng.tools.service.TenantContextHolder.setTenantId("engineering-a");
+            TenantContextHolder.setTenantId("engineering-a");
             String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
                     .formatted(server.getAddress().getPort());
 
@@ -199,7 +238,7 @@ class CredentialUtilsTest {
             verify(participantContextProvider).findEnabled("engineering-a");
             verify(participantContextProvider, never()).findEnabled("default");
         } finally {
-            it.eng.tools.service.TenantContextHolder.clear();
+            TenantContextHolder.clear();
             server.stop(0);
         }
     }

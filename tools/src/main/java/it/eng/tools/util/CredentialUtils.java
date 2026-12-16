@@ -245,17 +245,18 @@ public class CredentialUtils {
 	/**
 	 * Resolves the DCP participant context ID that an outbound request acts as.
 	 *
-	 * <p>In tenant (path) mode each tenant has its own participant context, so the outbound VP JWT
-	 * must be issued on behalf of the tenant making the call, not a single static participant. When a
-	 * tenant is bound to the current thread via {@link TenantContextHolder}, that tenant ID is used;
-	 * otherwise the statically configured {@code dcp.participant.id} is used (single-tenant/fixed mode,
-	 * or calls made outside a tenant-scoped request, e.g. background jobs).
+	 * <p>In {@code path} mode each tenant has its own participant context, so the outbound VP JWT is
+	 * issued on behalf of the tenant bound to the current thread via {@link TenantContextHolder}. In
+	 * {@code fixed} mode, and in {@code path} mode when no tenant is bound, the statically configured
+	 * {@code dcp.participant.id} is used; the fixed provider serves no other participant, so a tenant in
+	 * context must not replace it.
 	 *
 	 * @return the participant context ID to use for outbound credential issuance
 	 */
 	private String outboundParticipantContextId() {
 		String tenantId = TenantContextHolder.getTenantId();
-		if (StringUtils.hasText(tenantId)) {
+		if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
+				&& StringUtils.hasText(tenantId)) {
 			return tenantId;
 		}
 		return dcpProperties.getParticipant().getId();

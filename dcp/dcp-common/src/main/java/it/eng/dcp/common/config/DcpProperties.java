@@ -127,13 +127,6 @@ public class DcpProperties {
         private String id = ParticipantContext.DEFAULT_ID;
 
         /**
-         * When set, the one-time startup re-key step moves every DCP record whose participant
-         * context is {@value ParticipantContext#DEFAULT_ID} to this tenant ID. Idempotent: once a
-         * record has been moved it no longer matches on a later run. Leave unset to skip the step.
-         */
-        private String migrateDefaultTo;
-
-        /**
          * IDs that no participant may use, because they collide with zone prefixes. The configured DCP
          * base paths are always reserved in addition.
          */

@@ -33,6 +33,7 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-016](../../dcp/doc/decisions/deprecated/D-TEC-016-temporary-did-document-key-publication.md) | Temporary shared-key publication for path-routed DID documents | Superseded | Technical |
 | [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
 | [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
+| [D-TEC-018](technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md) | No upgrade migration for the switch to tenant DCP identities | Accepted | Technical |
 
 ## Structure
 

@@ -26,6 +26,7 @@ import it.eng.tools.auth.keycloak.issuer.IssuerTokenValidators;
 import it.eng.tools.auth.keycloak.issuer.IssuerType;
 import it.eng.tools.auth.keycloak.issuer.TrustedIssuerRegistry;
 import it.eng.tools.controller.ApiEndpoints;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.AuditEventPublisher;
 import jakarta.servlet.ServletRequest;
@@ -79,6 +80,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * Unified security configuration for the connector.
@@ -347,10 +349,10 @@ public class ConnectorSecurityConfig {
         // Non-prefixed protocol paths are also included here so that the TckProtocolForwardingFilter
         // (active when application.tck.enabled=true) can forward them to the tenant-prefixed
         // controller before the security chain completes authentication for the forwarded path.
-        http.securityMatcher(
-                "/*/connector/**", "/*/catalog/**", "/*/negotiations/**", "/*/transfers/**",
-                "/*/consumer/**",
-                "/connector/**", "/catalog/**", "/negotiations/**", "/transfers/**", "/consumer/**");
+        http.securityMatcher(Stream.concat(
+                        ProtocolEndpoints.TENANT_PATH_SEGMENTS.stream().map(segment -> "/*/" + segment + "/**"),
+                        ProtocolEndpoints.TENANT_PATH_SEGMENTS.stream().map(segment -> "/" + segment + "/**"))
+                .toArray(String[]::new));
 
         if (authMode == AuthenticationMode.DISABLED) {
             http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());

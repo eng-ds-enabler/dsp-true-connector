@@ -136,8 +136,8 @@ default) and the DSP protocol prefixes (`connector`, `catalog`, `negotiations`, 
 - Compound indexes lead with `participantContextId` and are created programmatically at startup
   (D-TEC-005).
 - A one-time startup migration sets `participantContextId` to `default` on existing records that
-  lack it. A host adapter that maps an existing single deployment to a named tenant documents how to
-  re-key those records.
+  lack it. The connector adapter does not re-key those records to a named tenant
+  ([D-TEC-018](../technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)).
 - MongoDB stays the persistence technology (D-TEC-001); no storage abstraction is introduced.
 - Status list IDs and URLs stay globally unambiguous because they are public; in multi-participant
   path-routed Issuer deployments the URL can be
@@ -175,9 +175,10 @@ points from the connector to DCP only. The connector supplies, as wiring in `con
   connector-side code (audit, dashboard) attributes DCP work to the tenant.
 
 **Connector rollout.** The adapter ships behind `dcp.participant.resolver=path` (#444); the connector
-default stays `fixed`. #448 makes `path` the connector default, moves CI to tenant DIDs and re-keys
-`default` records to a configured tenant. An operator of a single-tenant connector who wants to keep
-the configured DID sets `fixed`.
+default stays `fixed`. #448 makes `path` the connector default and moves CI to tenant DIDs, without a
+data migration: `path` mode starts from a fresh or seeded database
+([D-TEC-018](../technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)). An operator of
+a single-tenant connector who wants to keep the configured DID sets `fixed`.
 
 ## Alternatives Considered
 - **One DID per connector, tenants internal only** (#423 Q1) → rejected because remote participants

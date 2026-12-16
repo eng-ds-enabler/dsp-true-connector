@@ -523,10 +523,11 @@ protocol security chain; neither setting removes the DCP dependencies from the c
 Maven/runtime classpath. Moving those dependencies to a separate DCP project and making connector
 consumption optional is tracked in #473.
 
-On startup, `TenantParticipantIdRekeyer` compares each enabled tenant's `participantId` against its
-computed tenant DID and realigns any mismatch (for example, a tenant seeded while the connector still
-defaulted to `fixed`), so upgrading an existing deployment to `path` mode re-keys its tenants
-automatically instead of requiring a manual migration.
+The switch to `path` mode has no data migration
+([D-TEC-018](decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)): start it
+on a fresh or seeded database. DCP records of the `fixed`-mode `default` participant stay invisible to
+tenants, and an enabled tenant whose `participantId` is not its DID is reported by a startup WARN but
+not changed.
 
 #### User management
 

@@ -1,6 +1,6 @@
 # Connector Tenant and DCP Participant Context
 
-**Status:** Describes the behaviour merged in PR #476 (#444). #479 (I1) is implemented; sections marked **Target** describe planned alignment tracked in #480 (I2) and #481 (I3), under roadmap #397.
+**Status:** Describes the behaviour merged in PR #476 (#444), #479 (I1) and #448 (`path` is the connector default); sections marked **Target** describe planned alignment tracked in #480 (I2) and #481 (I3), under roadmap #397.
 
 This note explains how the connector's tenant model relates to DCP participant contexts, and how both differ from the existing DSP tenant routing and connector management APIs.
 
@@ -23,7 +23,7 @@ This note explains how the connector's tenant model relates to DCP participant c
 
 Current (before #479): a tenant may have `Tenant.id=engineering-a` and `Tenant.participantId=urn:connector:engineering-a`. DCP uses `engineering-a` as its participant context ID and builds the DID from that ID; DSP negotiation uses `urn:connector:engineering-a`. This pairing is not conformant when DCP authentication is on.
 
-Path mode (#479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. Existing tenants are re-keyed by the #448 migration, which also moves the seed files and CI configuration to DIDs. In `fixed` mode nothing changes.
+Path mode (#479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. #448 moves the seed files and CI configuration to DIDs. It adds no migration ([D-TEC-018](../../doc/decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)): a tenant created in `fixed` mode keeps its `participantId` and is reported by a startup WARN, so `path` mode starts from a fresh or seeded database. In `fixed` mode nothing changes.
 
 ## Tenant ID rules
 

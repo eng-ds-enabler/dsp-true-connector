@@ -8,9 +8,9 @@ import it.eng.dcp.common.participant.ParticipantContextResolver;
 import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.security.DcpAuthorities;
 import it.eng.dcp.common.security.DcpEndpointGroups;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.TenantParticipantIdPolicy;
-import it.eng.tools.service.TenantService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -30,13 +30,6 @@ import java.util.Set;
 @ConditionalOnProperty(name = "dcp.participant.resolver", havingValue = "path")
 @Conditional(DcpModuleEnabledCondition.class)
 public class TenantParticipantContextConfiguration {
-
-    /**
-     * DSP protocol group path segments that require a {@code /{tenantId}/...} prefix in path mode, matching the
-     * security matcher in {@code ConnectorSecurityConfig}.
-     */
-    private static final Set<String> DSP_PROTOCOL_BASE_PATHS =
-            Set.of("connector", "catalog", "negotiations", "transfers", "consumer");
 
     /**
      * Creates the tenant-backed participant provider.
@@ -65,7 +58,7 @@ public class TenantParticipantContextConfiguration {
         PathParticipantContextResolver pathResolver =
                 new PathParticipantContextResolver(dcpProperties.basePaths(), reservedIds);
         PathParticipantContextResolver dspProtocolPathResolver =
-                new PathParticipantContextResolver(DSP_PROTOCOL_BASE_PATHS, reservedIds);
+                new PathParticipantContextResolver(Set.copyOf(ProtocolEndpoints.TENANT_PATH_SEGMENTS), reservedIds);
         List<String> holderAdministrationPaths = DcpEndpointGroups.from(dcpProperties)
                 .administrationEndpoints().stream()
                 .filter(endpoint -> DcpAuthorities.DCP_HOLDER_ADMIN.equals(endpoint.authority()))
@@ -109,15 +102,15 @@ public class TenantParticipantContextConfiguration {
     }
 
     /**
-     * Creates the startup step that realigns enabled tenants whose participant ID is not their DID.
+     * Creates the startup check that warns about enabled tenants whose participant ID is not their DID.
      *
      * @param tenantRepository the connector tenant registry
-     * @param tenantService the tenant service performing the realignment
-     * @return the startup re-key step
+     * @param policy the tenant participant ID policy
+     * @return the startup check
      */
     @Bean
-    public TenantParticipantIdRekeyer tenantParticipantIdRekeyer(
-            TenantRepository tenantRepository, TenantService tenantService) {
-        return new TenantParticipantIdRekeyer(tenantRepository, tenantService);
+    public TenantParticipantIdMismatchReporter tenantParticipantIdMismatchReporter(
+            TenantRepository tenantRepository, TenantParticipantIdPolicy policy) {
+        return new TenantParticipantIdMismatchReporter(tenantRepository, policy);
     }
 }

@@ -2,6 +2,7 @@ package it.eng.tools.service;
 
 import it.eng.tools.auth.keycloak.KeycloakTrustProperties;
 import it.eng.tools.controller.ApiEndpoints;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.event.AuditEvent;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.exception.DuplicateTenantRealmException;
@@ -25,6 +26,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Service for managing tenants.
@@ -35,9 +38,10 @@ public class TenantService {
 
     private static final Pattern TENANT_ID_PATTERN =
             Pattern.compile("^[a-zA-Z0-9-]+$");
-    private static final Set<String> RESERVED_TENANT_PATH_IDS = Set.of(
-            ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known",
-            "connector", "catalog", "negotiations", "transfers", "consumer");
+    private static final Set<String> RESERVED_TENANT_PATH_IDS = Stream.concat(
+            Stream.of(ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known"),
+            ProtocolEndpoints.TENANT_PATH_SEGMENTS.stream())
+            .collect(Collectors.toUnmodifiableSet());
     private static final int REALM_MAX_LENGTH = 255;
     private static final String MASTER_REALM = "master";
     private static final Pattern BUCKET_NAME_PATTERN =
@@ -49,7 +53,6 @@ public class TenantService {
     private static final String CHANGE_TYPE_ORDINARY_UPDATE = "ORDINARY_UPDATE";
     private static final String CHANGE_TYPE_CREDENTIALS_ROTATED = "CREDENTIALS_ROTATED";
     private static final String CHANGE_TYPE_BUCKET_MIGRATED = "BUCKET_MIGRATED";
-    private static final String CHANGE_TYPE_PARTICIPANT_ID_REALIGNED = "PARTICIPANT_ID_REALIGNED";
 
     private final TenantRepository tenantRepository;
     private final AuditEventPublisher auditEventPublisher;
@@ -460,58 +463,6 @@ public class TenantService {
                 .details(details)
                 .build());
         log.info("Updated tenant: {}", tenantId);
-        return saved;
-    }
-
-    /**
-     * Realigns an enabled tenant's participant ID with the one expected by the configured
-     * {@link TenantParticipantIdPolicy}, bypassing the immutability enforced by the public update
-     * endpoints. Intended for the startup re-key step that follows a switch to DCP path-mode
-     * tenant identities.
-     *
-     * <p>No-op, without any audit event or log line, when the tenant does not exist, is disabled,
-     * no policy is registered, or the current participant ID already matches the expected one -
-     * making repeated calls idempotent.
-     *
-     * @param tenantId the tenant identifier
-     * @return the realigned tenant, or empty when no change was made
-     */
-    public Optional<Tenant> realignParticipantId(String tenantId) {
-        return tenantRepository.findById(tenantId)
-                .filter(Tenant::isEnabled)
-                .flatMap(existing -> participantIdPolicy.expectedParticipantId(tenantId)
-                        .filter(expected -> !expected.equals(existing.getParticipantId()))
-                        .map(expected -> applyParticipantIdRealignment(existing, expected)));
-    }
-
-    private Tenant applyParticipantIdRealignment(Tenant existing, String expectedParticipantId) {
-        String previousParticipantId = existing.getParticipantId();
-        Tenant updated = Tenant.Builder.newInstance()
-                .id(existing.getId())
-                .version(existing.getVersion())
-                .name(existing.getName())
-                .description(existing.getDescription())
-                .participantId(expectedParticipantId)
-                .realm(existing.getRealm())
-                .automaticNegotiation(existing.isAutomaticNegotiation())
-                .automaticTransfer(existing.isAutomaticTransfer())
-                .enabled(existing.isEnabled())
-                .bucketName(existing.getBucketName())
-                .build();
-        Tenant saved = tenantRepository.save(updated);
-        Map<String, Object> details = new LinkedHashMap<>();
-        details.put("tenantId", saved.getId());
-        details.put("tenantName", saved.getName());
-        details.put(CHANGE_TYPE_KEY, CHANGE_TYPE_PARTICIPANT_ID_REALIGNED);
-        details.put("previousParticipantId", previousParticipantId);
-        details.put("participantId", expectedParticipantId);
-        auditEventPublisher.publishEvent(AuditEvent.Builder.newInstance()
-                .eventType(AuditEventType.TENANT_UPDATED)
-                .description("Tenant participant ID realigned: " + saved.getId())
-                .details(details)
-                .build());
-        log.info("Realigned tenant '{}' participantId from '{}' to '{}'",
-                saved.getId(), previousParticipantId, expectedParticipantId);
         return saved;
     }
 
