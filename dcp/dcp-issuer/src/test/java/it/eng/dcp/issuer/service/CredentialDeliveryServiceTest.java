@@ -104,7 +104,7 @@ class CredentialDeliveryServiceTest {
         assertNull(savedRequest.getValue().getClientAccessToken());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DELIVERED, typeCaptor.getValue());
     }
 
@@ -122,7 +122,7 @@ class CredentialDeliveryServiceTest {
         verify(requestRepository, never()).saveForParticipant(anyString(), any());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED, typeCaptor.getValue());
     }
 
@@ -146,7 +146,7 @@ class CredentialDeliveryServiceTest {
         assertNull(savedRequest.getValue().getClientAccessToken());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DENIED, typeCaptor.getValue());
     }
 
@@ -189,7 +189,7 @@ class CredentialDeliveryServiceTest {
         when(httpClient.executeCall(any(Request.class))).thenReturn(createMockResponse(200, "OK"));
 
         assertTrue(deliveryService.rejectCredentialRequest("issuer-pid-123", null));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.CREDENTIAL_DENIED), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.CREDENTIAL_DENIED), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test

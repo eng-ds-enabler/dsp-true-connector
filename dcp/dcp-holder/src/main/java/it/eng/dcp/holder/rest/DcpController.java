@@ -104,8 +104,8 @@ public class DcpController {
                 return ResponseEntity.status(501).body(PRESENTATION_DEFINITION_NOT_SUPPORTED);
             }
 
-            // Rate limiting per querying Verifier DID
-            if (!holderService.checkRateLimit(verifierDid)) {
+            // Rate limiting per participant and querying Verifier DID
+            if (!holderService.checkRateLimit(participant.id(), verifierDid)) {
                 log.warn("Presentation query rate limit exceeded for verifier: {}", verifierDid);
                 return ResponseEntity.status(429).build();
             }

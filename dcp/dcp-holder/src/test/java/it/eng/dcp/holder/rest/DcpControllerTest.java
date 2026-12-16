@@ -44,6 +44,7 @@ class DcpControllerTest {
             {"issuerPid":"issuer-request","status":"ISSUED","credentials":[]}
             """;
     private static final String VERIFIER_DID = "did:web:verifier.example";
+    private static final String PARTICIPANT_ID = "tenant-a";
     private static final String HOLDER_DID = "did:web:holder.example";
     private static final String QUERY_BODY = """
             {"@context":["https://w3id.org/dspace-dcp/v1.0/dcp.jsonld"],
@@ -68,6 +69,7 @@ class DcpControllerTest {
     @BeforeEach
     void setUp() {
         lenient().when(requestParticipantContext.require(any())).thenReturn(participant);
+        lenient().when(participant.id()).thenReturn(PARTICIPANT_ID);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
     }
 
@@ -108,13 +110,13 @@ class DcpControllerTest {
     }
 
     @Test
-    @DisplayName("A valid query is rate limited per Verifier DID and answered with 200")
+    @DisplayName("A valid query is rate limited per participant and Verifier DID and answered with 200")
     void queryPresentations_valid_200() throws Exception {
         PresentationQueryAuthorization authorization = new PresentationQueryAuthorization(
                 VERIFIER_DID, HOLDER_DID,
                 new JWTClaimsSet.Builder().subject(HOLDER_DID).claim("scope", List.of("MembershipCredential")).build());
         when(holderService.authorizePresentationQuery("id-token", participant)).thenReturn(authorization);
-        when(holderService.checkRateLimit(VERIFIER_DID)).thenReturn(true);
+        when(holderService.checkRateLimit(PARTICIPANT_ID, VERIFIER_DID)).thenReturn(true);
         when(holderService.createPresentation(any(PresentationQueryMessage.class), any(PresentationQueryAuthorization.class), eq(participant)))
                 .thenReturn(PresentationResponseMessage.Builder.newInstance().presentation(List.of()).build());
 
@@ -123,7 +125,7 @@ class DcpControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(QUERY_BODY))
                 .andExpect(status().isOk());
-        verify(holderService).checkRateLimit(VERIFIER_DID);
+        verify(holderService).checkRateLimit(PARTICIPANT_ID, VERIFIER_DID);
     }
 
     @Test

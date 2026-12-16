@@ -25,7 +25,7 @@ Run two local instances (provider on port 8090 + consumer) by passing the `provi
 
 ## Workflow
 
-Work is tracked on the [GitHub Project dashboard](https://github.com/users/Engineering-Research-and-Development/projects/2) (private — request access) using the columns **Backlog | To Do | Ready | In Progress | In Review | Done**. The AI-assisted slicing/decomposition/implementation pipeline that feeds this board is described in [AGENTS.md](AGENTS.md) (GitHub-Integrated Task Workflow).
+Work is tracked on the [GitHub Project dashboard](https://github.com/users/eng-ds-enabler/projects/2) (private — request access) using the columns **Backlog | To Do | Ready | In Progress | In Review | Done**. The AI-assisted slicing/decomposition/implementation pipeline that feeds this board is described in [AGENTS.md](AGENTS.md) (GitHub-Integrated Task Workflow).
 
 1. Pick a task that satisfies the **Definition of Ready**: clear breakdown, estimation of 8–16 hours max, minimal uncertainty. Larger tasks must be split.
 2. Move it to **In Progress**, assign yourself, and convert it to a GitHub issue.

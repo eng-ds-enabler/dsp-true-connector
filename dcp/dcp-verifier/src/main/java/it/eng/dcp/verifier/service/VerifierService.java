@@ -133,6 +133,7 @@ public class VerifierService {
     private ValidatedSelfIssuedToken validateAndExtractAccessToken(String bearerToken, ParticipantContext participant) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token validation failed: bearer token is missing",
                     VERIFIER_SOURCE,
@@ -151,6 +152,7 @@ public class VerifierService {
         String subjectDid = claims.getSubject();
         if (subjectDid == null || subjectDid.isBlank()) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token validation failed: sub claim is missing",
                     VERIFIER_SOURCE,
@@ -166,6 +168,7 @@ public class VerifierService {
         } catch (java.text.ParseException e) {
             log.error("Failed to parse 'token' claim from self-issued ID token", e);
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Failed to parse 'token' claim from self-issued ID token",
                     VERIFIER_SOURCE,
@@ -177,6 +180,7 @@ public class VerifierService {
         if (accessToken == null || accessToken.isBlank()) {
             log.error("Self-issued ID token missing 'token' claim");
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token missing 'token' claim",
                     VERIFIER_SOURCE,
@@ -187,6 +191,7 @@ public class VerifierService {
 
         log.debug("Successfully extracted access token from self-issued ID token");
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.SELF_ISSUED_TOKEN_VALIDATED,
                 "Self-issued ID token validated, access token extracted",
                 VERIFIER_SOURCE,
@@ -843,6 +848,7 @@ public class VerifierService {
         } catch (SecurityException e) {
             log.error("STEP 3b FAILED: Access token is not bound to the presenting party - {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Access token rejected: " + e.getMessage(),
                     VERIFIER_SOURCE,
@@ -852,6 +858,7 @@ public class VerifierService {
         } catch (Exception e) {
             log.error("STEP 3b FAILED: Failed to parse access token - {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Access token rejected: cannot parse access token",
                     VERIFIER_SOURCE,
@@ -890,6 +897,7 @@ public class VerifierService {
 
             // Publish audit event: presentation query dispatched
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.PRESENTATION_QUERY_SENT,
                     "Presentation query dispatched to holder credential service",
                     VERIFIER_SOURCE,
@@ -940,6 +948,7 @@ public class VerifierService {
                         .distinct()
                         .toList();
                 auditPublisher.publishEvent(
+                        participant.id(),
                         DcpAuditEventType.PRESENTATION_VERIFIED,
                         "Presentation validated: " + validatedPresentations.size() + " presentation(s) verified",
                         VERIFIER_SOURCE,
@@ -949,6 +958,7 @@ public class VerifierService {
             } catch (SecurityException e) {
                 log.error("STEP 5 FAILED: Presentation validation failed - {}", e.getMessage());
                 auditPublisher.publishEvent(
+                        participant.id(),
                         DcpAuditEventType.PRESENTATION_INVALID,
                         "Presentation validation failed: " + e.getMessage(),
                         VERIFIER_SOURCE,

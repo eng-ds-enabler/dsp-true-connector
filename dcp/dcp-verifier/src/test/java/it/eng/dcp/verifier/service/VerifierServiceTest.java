@@ -144,7 +144,7 @@ class VerifierServiceTest {
             verify(tokenService, never()).validateToken(any(), any());
 
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
         }
 
@@ -161,7 +161,7 @@ class VerifierServiceTest {
             verify(tokenService, never()).validateToken(any(), any());
 
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
         }
 
@@ -210,7 +210,7 @@ class VerifierServiceTest {
             assertTrue(exception.getMessage().toLowerCase().contains("token"));
 
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
         }
     }
@@ -441,7 +441,7 @@ class VerifierServiceTest {
         private void assertAuditEventPublished(DcpAuditEventType expectedType) {
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
             verify(auditPublisher, atLeastOnce())
-                    .publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+                    .publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertTrue(typeCaptor.getAllValues().contains(expectedType));
         }
     }
@@ -637,7 +637,7 @@ class VerifierServiceTest {
 
             // PRESENTATION_QUERY_SENT should have been published before the failure
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher, atLeast(1)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher, atLeast(1)).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertTrue(typeCaptor.getAllValues().contains(DcpAuditEventType.PRESENTATION_QUERY_SENT));
         }
 
@@ -1346,7 +1346,7 @@ class VerifierServiceTest {
             assertTrue(exception.getMessage().toLowerCase().contains("not trusted"));
 
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher, atLeast(1)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher, atLeast(1)).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             assertTrue(typeCaptor.getAllValues().contains(DcpAuditEventType.PRESENTATION_INVALID));
         }
     }
@@ -1600,7 +1600,7 @@ class VerifierServiceTest {
 
             // Verify audit events: SELF_ISSUED_TOKEN_VALIDATED, PRESENTATION_QUERY_SENT, PRESENTATION_VERIFIED
             ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-            verify(auditPublisher, atLeast(3)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+            verify(auditPublisher, atLeast(3)).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
             List<DcpAuditEventType> capturedTypes = typeCaptor.getAllValues();
             assertTrue(capturedTypes.contains(DcpAuditEventType.SELF_ISSUED_TOKEN_VALIDATED));
             assertTrue(capturedTypes.contains(DcpAuditEventType.PRESENTATION_QUERY_SENT));

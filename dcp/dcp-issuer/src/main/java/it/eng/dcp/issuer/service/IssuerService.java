@@ -61,6 +61,7 @@ public class IssuerService {
     public JWTClaimsSet authorizeRequest(String bearerToken, String holderPid) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
             auditPublisher.publishEvent(
+                    issuerIdentity.participantContextId(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Credential request authorization failed: bearer token is missing",
                     ISSUER_SOURCE,
@@ -121,6 +122,7 @@ public class IssuerService {
                 .map(CredentialRequestMessage.CredentialReference::getId)
                 .toList();
         auditPublisher.publishEvent(
+                saved.getParticipantContextId(),
                 DcpAuditEventType.CREDENTIAL_REQUEST_RECEIVED,
                 "Credential request received from holder: " + holderDid,
                 ISSUER_SOURCE,

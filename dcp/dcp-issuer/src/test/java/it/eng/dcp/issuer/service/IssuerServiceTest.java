@@ -56,7 +56,7 @@ class IssuerServiceTest {
         assertTrue(ex.getMessage().contains("Bearer token is required"));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -94,7 +94,7 @@ class IssuerServiceTest {
         assertEquals("did:web:holder.example.com", requestCaptor.getValue().getHolderDid());
         assertEquals("holder-access-token", requestCaptor.getValue().getClientAccessToken());
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_REQUEST_RECEIVED, typeCaptor.getValue());
     }
 

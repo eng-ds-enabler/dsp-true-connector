@@ -182,7 +182,8 @@ public class KeyService {
         KeyStore keystore = loadKeyStoreForUpdate(config.getKeystorePath(), config.getKeystorePassword());
         try {
             if (!keystore.containsAlias(initialAlias)) {
-                rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), initialAlias);
+                rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), initialAlias,
+                        participantContextId);
             }
             keyMetadataService.saveNewKeyMetadata(participantContextId, initialAlias);
             return loadKeyPair(config, initialAlias);
@@ -382,7 +383,7 @@ public class KeyService {
     }
 
     /**
-     * Rotates the key pair and persists it to the keystore.
+     * Rotates the key pair and persists it to the keystore; a failure is audited for the default participant.
      *
      * @param keystorePath Path to the keystore file
      * @param password     Keystore password
@@ -390,12 +391,13 @@ public class KeyService {
      */
     public void rotateAndPersistKeyPair(String keystorePath, String password, String aliasPrefix) {
         withKeystoreLock(keystorePath, () -> {
-            rotateAndPersistKeyPairLocked(keystorePath, password, aliasPrefix);
+            rotateAndPersistKeyPairLocked(keystorePath, password, aliasPrefix, ParticipantContext.DEFAULT_ID);
             return null;
         });
     }
 
-    private void rotateAndPersistKeyPairLocked(String keystorePath, String password, String aliasPrefix) {
+    private void rotateAndPersistKeyPairLocked(String keystorePath, String password, String aliasPrefix,
+                                               String participantContextId) {
         log.debug("Starting key rotation: keystorePath={}, aliasPrefix={}", keystorePath, aliasPrefix);
         try {
             // Generate new EC key pair
@@ -428,6 +430,7 @@ public class KeyService {
         } catch (Exception e) {
             log.error("Failed to rotate and persist KeyPair: {}", e.getMessage(), e);
             auditPublisher.publishEvent(
+                    participantContextId,
                     DcpAuditEventType.KEY_ROTATED,
                     "Key rotation failed for alias prefix '" + aliasPrefix + "': " + e.getMessage(),
                     "common",
@@ -530,7 +533,7 @@ public class KeyService {
         String alias = config.getKeystoreAlias() + "-" + timestamp + "-" + randomUUID().toString().substring(0, 8);
 
         // Rotate and persist the new key
-        rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), alias);
+        rotateAndPersistKeyPairLocked(config.getKeystorePath(), config.getKeystorePassword(), alias, participantContextId);
 
         keyMetadataService.saveNewKeyMetadata(participantContextId, alias);
 
@@ -538,6 +541,7 @@ public class KeyService {
         invalidateAllCache();
 
         auditPublisher.publishEvent(
+                participantContextId,
                 DcpAuditEventType.KEY_ROTATED,
                 "Signing key rotated, new alias: " + alias,
                 "common",

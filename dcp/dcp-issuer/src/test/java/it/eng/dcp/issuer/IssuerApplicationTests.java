@@ -1,6 +1,7 @@
 package it.eng.dcp.issuer;
 
 import it.eng.dcp.common.migration.ParticipantContextMigration;
+import it.eng.dcp.common.service.sts.MongoJtiReplayCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.TestPropertySource;
@@ -15,6 +16,9 @@ class IssuerApplicationTests {
 
     @MockitoBean
     private ParticipantContextMigration participantContextMigration;
+
+    @MockitoBean
+    private MongoJtiReplayCache jtiReplayCache;
 
     /**
      * Test that verifies the Spring application context loads without errors.

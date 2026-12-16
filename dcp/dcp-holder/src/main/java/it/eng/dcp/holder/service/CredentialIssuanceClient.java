@@ -170,6 +170,7 @@ public class CredentialIssuanceClient {
         String metadataUrl = issuerBase.endsWith("/") ? issuerBase + DCPConstants.ISSUER_METADATA_PATH.substring(1) : issuerBase + DCPConstants.ISSUER_METADATA_PATH;
         IssuerMetadata metadata = fetchIssuerMetadata(metadataUrl, targetIssuerDid, participant);
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.ISSUER_METADATA_FETCHED,
                 "Issuer metadata fetched from: " + metadataUrl,
                 HOLDER_SOURCE,
@@ -290,6 +291,7 @@ public class CredentialIssuanceClient {
                     String location = response.header(HttpHeaders.LOCATION);
                     String statusUrl = (location != null && !location.isBlank()) ? location : url;
                     auditPublisher.publishEvent(
+                            participant.id(),
                             DcpAuditEventType.CREDENTIAL_REQUESTED,
                             "Credential request submitted for " + credentialObjectIds.size() + " credential(s) to issuer: " + issuerDid,
                             HOLDER_SOURCE,
@@ -308,6 +310,7 @@ public class CredentialIssuanceClient {
                     log.debug("Failed to read response body: {}", ex.getMessage());
                 }
                 auditPublisher.publishEvent(
+                        participant.id(),
                         DcpAuditEventType.CREDENTIAL_REQUEST_FAILED,
                         "Credential request failed for issuer: " + issuerDid + ", HTTP " + code,
                         HOLDER_SOURCE,
@@ -321,6 +324,7 @@ public class CredentialIssuanceClient {
         } catch (IOException e) {
             log.error("Error while requesting credential: {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.CREDENTIAL_REQUEST_FAILED,
                     "Credential request failed with exception for issuer: " + issuerDid,
                     HOLDER_SOURCE,

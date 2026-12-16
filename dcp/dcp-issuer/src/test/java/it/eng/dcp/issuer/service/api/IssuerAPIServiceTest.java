@@ -68,7 +68,7 @@ public class IssuerAPIServiceTest {
         assertTrue(result.getCredentialsCount() > 0);
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_APPROVED, typeCaptor.getValue());
     }
 
@@ -118,7 +118,7 @@ public class IssuerAPIServiceTest {
 
         assertTrue(ex.getMessage().contains("request rejected"));
         verify(deliveryService, never()).deliverCredentials(any(), any());
-        verify(auditPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -174,7 +174,7 @@ public class IssuerAPIServiceTest {
 
         assertTrue(issuerAPIService.revokeStatusEntry("list-1", 4));
 
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.CREDENTIAL_REVOKED), any(), eq("issuer"),
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.CREDENTIAL_REVOKED), any(), eq("issuer"),
                 isNull(), isNull(), isNull(), isNull(), eq(Map.of("statusListId", "list-1", "statusListIndex", 4)));
     }
 

@@ -125,8 +125,20 @@ class HolderServiceTest {
         verify(tokenService).validateAccessToken("access-token", verifierDid, participant);
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(eq(participant.id()), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.PRESENTATION_QUERY_RECEIVED, typeCaptor.getValue());
+    }
+
+    @Test
+    @DisplayName("A rejected presentation query is audited for the participant it was addressed to")
+    void authorizePresentationQuery_rejected_auditedForParticipant() {
+        ParticipantContext tenantB = new ParticipantContext("tenant-b", "did:example:tenant-b",
+                new SigningKeyReference("eckey.p12", "alias"), List.of(), Map.of(), null, ParticipantState.ENABLED);
+
+        assertThrows(SecurityException.class, () -> holderService.authorizePresentationQuery(" ", tenantB));
+
+        verify(auditPublisher).publishEvent(eq("tenant-b"), eq(DcpAuditEventType.TOKEN_VALIDATION_FAILED),
+                any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -144,7 +156,7 @@ class HolderServiceTest {
         assertTrue(exception.getMessage().contains("no access token"));
         verify(tokenService, never()).validateAccessToken(any(), any(), eq(participant));
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -184,7 +196,7 @@ class HolderServiceTest {
                 .thenThrow(new SecurityException("Access token was not issued by this Credential Service's holder"));
 
         assertThrows(SecurityException.class, () -> holderService.authorizePresentationQuery("verifier-id-token", participant));
-        verify(auditPublisher, never()).publishEvent(eq(DcpAuditEventType.PRESENTATION_QUERY_RECEIVED),
+        verify(auditPublisher, never()).publishEvent(any(), eq(DcpAuditEventType.PRESENTATION_QUERY_RECEIVED),
                 any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -206,7 +218,7 @@ class HolderServiceTest {
         verify(tokenService, never()).validateToken(anyString(), eq(participant));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -220,7 +232,7 @@ class HolderServiceTest {
         verify(tokenService, never()).validateToken(anyString(), eq(participant));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -228,28 +240,28 @@ class HolderServiceTest {
     void checkRateLimit_allowed_returnsTrue() {
         // Arrange
         String holderDid = "did:example:holder123";
-        when(rateLimiter.tryConsume(holderDid)).thenReturn(true);
+        when(rateLimiter.tryConsume("default", holderDid)).thenReturn(true);
 
         // Act
-        boolean result = holderService.checkRateLimit(holderDid);
+        boolean result = holderService.checkRateLimit("default", holderDid);
 
         // Assert
         assertTrue(result);
-        verify(rateLimiter).tryConsume(holderDid);
+        verify(rateLimiter).tryConsume("default", holderDid);
     }
 
     @Test
     void checkRateLimit_exceeded_returnsFalse() {
         // Arrange
         String holderDid = "did:example:holder123";
-        when(rateLimiter.tryConsume(holderDid)).thenReturn(false);
+        when(rateLimiter.tryConsume("default", holderDid)).thenReturn(false);
 
         // Act
-        boolean result = holderService.checkRateLimit(holderDid);
+        boolean result = holderService.checkRateLimit("default", holderDid);
 
         // Assert
         assertFalse(result);
-        verify(rateLimiter).tryConsume(holderDid);
+        verify(rateLimiter).tryConsume("default", holderDid);
     }
 
     @Test
@@ -278,7 +290,7 @@ class HolderServiceTest {
         verify(presentationService).createPresentation(query, holderDid, claims, participant);
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.PRESENTATION_CREATED, typeCaptor.getValue());
     }
 
@@ -311,7 +323,7 @@ class HolderServiceTest {
         verify(tokenService).validateToken(bearerToken, participant);
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_MESSAGE_RECEIVED, typeCaptor.getValue());
     }
 
@@ -352,7 +364,7 @@ class HolderServiceTest {
         verify(tokenService, never()).validateToken(anyString(), eq(participant));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -371,7 +383,7 @@ class HolderServiceTest {
         assertEquals("Invalid token: missing issuer claim", exception.getMessage());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.TOKEN_VALIDATION_FAILED, typeCaptor.getValue());
     }
 
@@ -460,7 +472,7 @@ class HolderServiceTest {
         verify(credentialRepository, never()).save(any());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher, atLeast(1)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher, atLeast(1)).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         List<DcpAuditEventType> published = typeCaptor.getAllValues();
         assertTrue(published.contains(DcpAuditEventType.CREDENTIAL_UNTRUSTED_ISSUER));
         assertTrue(published.contains(DcpAuditEventType.CREDENTIALS_PROCESSED));
@@ -495,7 +507,7 @@ class HolderServiceTest {
         assertEquals(participant.id(), credentialCaptor.getValue().getParticipantContextId());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher, atLeast(2)).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher, atLeast(2)).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         List<DcpAuditEventType> published = typeCaptor.getAllValues();
         assertTrue(published.contains(DcpAuditEventType.CREDENTIAL_SAVED));
         assertTrue(published.contains(DcpAuditEventType.CREDENTIALS_PROCESSED));
@@ -553,7 +565,7 @@ class HolderServiceTest {
         assertEquals("Test rejection", saved.getRejectionReason());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_REJECTED_BY_ISSUER, typeCaptor.getValue());
     }
 
@@ -578,7 +590,7 @@ class HolderServiceTest {
         assertTrue(result);
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_OFFER_RECEIVED, typeCaptor.getValue());
     }
 

@@ -1,41 +1,44 @@
 package it.eng.dcp.common.service.sts;
 
-import org.springframework.stereotype.Component;
-
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Simple in-memory JTI replay cache backed by a ConcurrentHashMap. Not distributed.
+ * In-memory JTI replay cache backed by a ConcurrentHashMap, for unit tests only. Not shared across
+ * replicas; the application uses {@link MongoJtiReplayCache}.
  *
  * <p>An entry is kept until the expiry instant it was inserted with and purged lazily after it; a
- * second insert of the same JTI before that instant is a replay.
+ * second insert of the same JTI for the same participant before that instant is a replay.
  */
-@Component
 public class InMemoryJtiReplayCache implements JtiReplayCache {
 
-    private final Map<String, Instant> store = new ConcurrentHashMap<>();
+    private final Map<ReplayKey, Instant> store = new ConcurrentHashMap<>();
 
     @Override
-    public void checkAndPut(String jti, Instant expiry) {
+    public void checkAndPut(String participantContextId, String jti, Instant expiry) {
+        Objects.requireNonNull(participantContextId, "participantContextId");
         Objects.requireNonNull(jti, "jti");
         Objects.requireNonNull(expiry, "expiry");
         Instant now = Instant.now();
-        // purge expired entries lazily
         // An entry is still valid at its expiry instant itself, as validation accepts a token at exp + skew
         store.entrySet().removeIf(e -> e.getValue().isBefore(now));
 
-        Instant prev = store.putIfAbsent(jti, expiry);
-        if (prev != null) {
-            // if previous expiry is in future, it's a replay
-            if (!prev.isBefore(now)) {
-                throw new IllegalStateException("Replay detected for jti: " + jti);
-            } else {
-                // previous entry expired, replace
-                store.put(jti, expiry);
+        AtomicBoolean replay = new AtomicBoolean();
+        store.compute(new ReplayKey(participantContextId, jti), (key, prev) -> {
+            if (prev != null && !prev.isBefore(now)) {
+                replay.set(true);
+                return prev;
             }
+            return expiry;
+        });
+        if (replay.get()) {
+            throw new IllegalStateException("Replay detected for jti: " + jti);
         }
+    }
+
+    private record ReplayKey(String participantContextId, String jti) {
     }
 }

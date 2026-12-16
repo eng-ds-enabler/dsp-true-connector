@@ -144,6 +144,7 @@ public class CredentialDeliveryService {
                             .map(CredentialMessage.CredentialContainer::getCredentialType)
                             .toList();
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DELIVERED,
                             "Credentials delivered to holder: " + holderDid,
                             ISSUER_SOURCE,
@@ -156,6 +157,7 @@ public class CredentialDeliveryService {
                 } else {
                     log.error("Failed to deliver credentials to holder {}.", holderDid);
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED,
                             "Credential delivery failed for holder: " + holderDid,
                             ISSUER_SOURCE,
@@ -169,6 +171,7 @@ public class CredentialDeliveryService {
         } catch (Exception e) {
             log.error("Failed to deliver credentials to holder {}: {}", holderDid, e.getMessage(), e);
             auditPublisher.publishEvent(
+                    request.getParticipantContextId(),
                     DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED,
                     "Credential delivery failed with exception for holder: " + holderDid,
                     ISSUER_SOURCE,
@@ -253,6 +256,7 @@ public class CredentialDeliveryService {
                     requestRepository.saveForParticipant(request.getParticipantContextId(), request);
 
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DENIED,
                             "Credential request rejected, notification sent to holder: " + holderDid,
                             ISSUER_SOURCE,

@@ -116,6 +116,7 @@ public class IssuerAPIService {
                 .map(CredentialMessage.CredentialContainer::getCredentialType)
                 .toList();
         auditPublisher.publishEvent(
+                credentialRequest.getParticipantContextId(),
                 DcpAuditEventType.CREDENTIAL_APPROVED,
                 "Credential request approved and delivered: " + requestId,
                 ISSUER_SOURCE,
@@ -164,9 +165,11 @@ public class IssuerAPIService {
      * @throws IllegalArgumentException if the index has not been allocated
      */
     public boolean revokeStatusEntry(String statusListId, int index) {
-        boolean revoked = statusListService.revoke(issuerIdentity.participant().id(), statusListId, index);
+        String participantContextId = issuerIdentity.participant().id();
+        boolean revoked = statusListService.revoke(participantContextId, statusListId, index);
         if (revoked) {
             auditPublisher.publishEvent(
+                    participantContextId,
                     DcpAuditEventType.CREDENTIAL_REVOKED,
                     "Credential revoked: status list " + statusListId + ", index " + index,
                     ISSUER_SOURCE,

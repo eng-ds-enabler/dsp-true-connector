@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- DCP participant attribution and shared replay protection (#428): every DCP audit event records the participant context it belongs to, set before asynchronous persistence (`DcpAuditEventPublisher.publishEvent()` takes a required `participantContextId`; `DcpAuditEvent` no longer defaults it). Presentation rate limiting is keyed by participant context ID and Verifier DID. The Self-Issued ID Token `jti` replay cache moves to MongoDB (`MongoJtiReplayCache`, collection `dcp_jti_replay_cache`, TTL index on `expiresAt` created at startup), keyed by participant context ID and `jti`, so a token accepted by one connector replica is rejected by every other replica on the same database until `exp` plus clock skew. `InMemoryJtiReplayCache` is no longer a Spring bean and remains for unit tests only.
 - Per-participant DCP signing keys and rotation (#427): `dcp-common` provides a path-mode key provider that uses each participant context's signing-key reference and participant-scoped metadata; connector tenants receive distinct deterministic aliases, with retired public keys retained for the configured grace period. The standalone Issuer continues to use the fixed provider and re-key legacy default-context metadata on upgrade. Shared keystore updates use a cross-process file lock, classpath keystores use a writable filesystem overlay, and CI Compose uses dedicated DCP-only volumes instead of TLS `/cert` mounts. Added an operator guide and DCP-only key-provisioning scripts.
 - Tenant-scoped DCP Holder routes and records (#425): path mode serves Holder protocol operations under `/<tenantId>/dcp/**`, binds token validation to the routed participant, and keeps presentation queries, credential delivery, and status updates scoped to that participant. Holder admin APIs use the caller's authenticated tenant; only a tenant-bound `ROLE_ADMIN` may act, and `ROLE_SUPER_ADMIN` is denied. Fixed-mode routes are unchanged.
 - Tenant `participantId` aligned with the tenant DID in path mode (#479): with `dcp.participant.resolver=path`, `participantId` is optional on tenant creation and defaults to `did:web:<host>:<tenantId>`; a different value is rejected with HTTP 400, and one startup WARN is logged per enabled tenant whose `participantId` mismatches. `fixed` mode is unchanged.
@@ -84,6 +85,11 @@ All notable changes to this project will be documented in this file.
   - Sparse-offer metadata is fetched only from the `IssuerService` endpoint in the trusted issuer's DID document, with a token addressed to that issuer (`CredentialIssuanceClient.getIssuerMetadataOf()`). HTTPS for the discovered endpoint is #420.
   - New `IssuerTrustService.isTrustedIssuer(String)`: trusted for at least one credential type.
 - DCP issuer documentation (`dcp/dcp-issuer/API.md`, `dcp/doc/quick_start.md`): approve, reject and key rotation are documented under the local administration API path `/api/issuer/...` (`/api/issuer/key/rotate`), with a note that authentication is not enforced yet (#405). `holderPid` is described as the Holder-side request ID (DCP §6.4.1), and credential request examples include `@context` and `type`. The non-existent `POST /issuer/requests` alias is removed, and the rejection body key is `reason` (not `rejectionReason`). Documentation only.
+
+## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
+
+### Changed
+- Updated repository and container image references to `eng-ds-enabler` following the repository transfer.
 
 ## [0.7.8-SNAPSHOT] - 26.10.2026. - Keycloak multi realm support
 
