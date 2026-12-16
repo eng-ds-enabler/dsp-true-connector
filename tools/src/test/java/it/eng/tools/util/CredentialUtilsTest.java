@@ -163,6 +163,48 @@ class CredentialUtilsTest {
     }
 
     @Test
+    @DisplayName("path mode issues the VP JWT on behalf of the calling tenant, not the static default participant")
+    void pathModeResolvesParticipantFromCurrentTenantContext() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext tenantParticipant = new ParticipantContext("engineering-a", "did:web:connector-a%3A8080:engineering-a",
+                new SigningKeyReference("keys.p12", "connector-a"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("engineering-a")).thenReturn(Optional.of(tenantParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(tenantParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("tenant-signed-token");
+
+        AtomicReference<String> resolvedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/engineering-b/did.json", exchange -> {
+            resolvedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d:engineering-b"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            it.eng.tools.service.TenantContextHolder.setTenantId("engineering-a");
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer tenant-signed-token", authorization);
+            verify(participantContextProvider).findEnabled("engineering-a");
+            verify(participantContextProvider, never()).findEnabled("default");
+        } finally {
+            it.eng.tools.service.TenantContextHolder.clear();
+            server.stop(0);
+        }
+    }
+
+    @Test
     @DisplayName("path mode does not use a host DID when a participant DID cannot be resolved")
     void pathModeDoesNotFallBackToHostDidForParticipantTarget() throws Exception {
         dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
