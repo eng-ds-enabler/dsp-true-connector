@@ -317,7 +317,7 @@
       "name": "EngineeringA",
       "realm": "tenant-EngineeringA",
       "description": "Default Engineering Provider tenant",
-      "participantId": "urn:connector:engineering-a",
+      "participantId": "did:web:localhost%3A8090:engineering-a",
       "bucketName": "dsp-true-connector-provider",
       "enabled": true,
       "automaticNegotiation": false,

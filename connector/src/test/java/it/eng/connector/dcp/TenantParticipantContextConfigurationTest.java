@@ -13,6 +13,7 @@ import it.eng.dcp.common.service.KeyService;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.TenantContextHolder;
 import it.eng.tools.service.TenantParticipantIdPolicy;
+import it.eng.tools.service.TenantService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -38,6 +39,7 @@ class TenantParticipantContextConfigurationTest {
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(TenantParticipantContextConfiguration.class, DcpPropertiesConfiguration.class)
             .withBean(TenantRepository.class, () -> mock(TenantRepository.class))
+            .withBean(TenantService.class, () -> mock(TenantService.class))
             .withBean(DidDocumentConfig.class, this::didDocumentConfig)
             .withBean(KeyService.class, () -> mock(KeyService.class))
             .withBean(KeyMetadataService.class, () -> mock(KeyMetadataService.class));
@@ -50,6 +52,7 @@ class TenantParticipantContextConfigurationTest {
                     assertThat(context).hasSingleBean(ParticipantContextProvider.class);
                     assertThat(context).hasSingleBean(ParticipantAdminAuthorization.class);
                     assertThat(context).hasSingleBean(TenantParticipantContextFilter.class);
+                    assertThat(context).hasSingleBean(TenantParticipantIdRekeyer.class);
                     assertThat(context).doesNotHaveBean(ParticipantKeyProvider.class);
                 });
     }

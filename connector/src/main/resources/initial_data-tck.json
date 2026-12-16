@@ -2491,7 +2491,7 @@
       "name": "EngineeringA",
       "realm": "tenant-EngineeringA",
       "description": "Default Engineering tenant",
-      "participantId": "urn:connector:engineering",
+      "participantId": "did:web:localhost%3A8080:engineering-a",
       "bucketName": "dsp-true-connector-consumer",
       "enabled": true,
       "automaticNegotiation": false,

@@ -512,13 +512,21 @@ for its own tenant; `ROLE_SUPER_ADMIN` is denied by the participant-admin author
 admin that supplies another tenant gets 403. Ordinary connector admin and tenant APIs keep their
 existing delegation behavior.
 
-`dcp.participant.resolver` remains `fixed` by default. The adapter is registered only when the DCP SPI
-is present and at least one of `dcp.holder.enabled` or `dcp.verifier.enabled` is enabled. Setting both
-to `false` disables the DCP modules and the adapter. This is separate from
-`application.auth.dcp.enabled`, which selects DCP authentication on the DSP protocol security chain;
-neither setting removes the DCP dependencies from the connector's Maven/runtime classpath.
-Moving those dependencies to a separate DCP project and making connector consumption optional is
-tracked in #473.
+`dcp.participant.resolver` defaults to `fixed` in the `dcp-common` library, but the connector's shipped
+`application-provider.properties` and `application-consumer.properties` set it to `path` (#448), so a
+connector built from this repository maps tenant DCP identities by default; a single-tenant operator
+can still set `dcp.participant.resolver=fixed` to keep the connector on a single DCP participant. The
+adapter is registered only when the DCP SPI is present and at least one of `dcp.holder.enabled` or
+`dcp.verifier.enabled` is enabled. Setting both to `false` disables the DCP modules and the adapter.
+This is separate from `application.auth.dcp.enabled`, which selects DCP authentication on the DSP
+protocol security chain; neither setting removes the DCP dependencies from the connector's
+Maven/runtime classpath. Moving those dependencies to a separate DCP project and making connector
+consumption optional is tracked in #473.
+
+On startup, `TenantParticipantIdRekeyer` compares each enabled tenant's `participantId` against its
+computed tenant DID and realigns any mismatch (for example, a tenant seeded while the connector still
+defaulted to `fixed`), so upgrading an existing deployment to `path` mode re-keys its tenants
+automatically instead of requiring a manual migration.
 
 #### User management
 

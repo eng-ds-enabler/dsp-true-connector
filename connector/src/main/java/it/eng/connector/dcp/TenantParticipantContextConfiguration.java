@@ -10,6 +10,7 @@ import it.eng.dcp.common.security.DcpAuthorities;
 import it.eng.dcp.common.security.DcpEndpointGroups;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.TenantParticipantIdPolicy;
+import it.eng.tools.service.TenantService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -99,15 +100,15 @@ public class TenantParticipantContextConfiguration {
     }
 
     /**
-     * Creates the startup check that warns about enabled tenants whose participant ID is not their DID.
+     * Creates the startup step that realigns enabled tenants whose participant ID is not their DID.
      *
      * @param tenantRepository the connector tenant registry
-     * @param policy the tenant participant ID policy
-     * @return the startup check
+     * @param tenantService the tenant service performing the realignment
+     * @return the startup re-key step
      */
     @Bean
-    public TenantParticipantIdMismatchReporter tenantParticipantIdMismatchReporter(
-            TenantRepository tenantRepository, TenantParticipantIdPolicy policy) {
-        return new TenantParticipantIdMismatchReporter(tenantRepository, policy);
+    public TenantParticipantIdRekeyer tenantParticipantIdRekeyer(
+            TenantRepository tenantRepository, TenantService tenantService) {
+        return new TenantParticipantIdRekeyer(tenantRepository, tenantService);
     }
 }
