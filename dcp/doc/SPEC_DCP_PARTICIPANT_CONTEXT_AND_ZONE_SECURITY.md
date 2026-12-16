@@ -164,14 +164,14 @@ Today:
   - DCP audit events
 - **Scoped repositories.** Every repository read and write takes the participant context ID. No repository method queries across participants, and there is no unscoped `findAll`. Lookups by credential ID, request ID or issuer PID are always combined with the participant context ID. Presentation lookups are also combined with the authenticated holder DID.
 - **Indexes.** Compound indexes lead with `participantContextId` and are created programmatically at startup, consistent with D-TEC-005.
-- **Migration.** A one-time startup migration sets `participantContextId` to `default` on existing records that lack it. A host adapter that maps a single existing deployment to a named tenant documents how to re-key records.
+- **Migration.** A one-time startup migration sets `participantContextId` to `default` on existing records that lack it. The connector does not re-key those records to a named tenant ([D-TEC-018](../../doc/decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)).
 - **Storage.** MongoDB stays the persistence technology (D-TEC-001). No storage abstraction is introduced in this spec.
 - **Status list identifiers.** Status list IDs and URLs stay globally unambiguous, because the URLs are public. In multi-participant mode the URL is `/<participantContextId>/<issuerBase>/status/{listId}`.
 
 ### Connector adapter (in `connector`, wiring only)
 
 - **Mapping.** The connector provides a participant context provider backed by its tenant registry and enabled-tenant validation. Participant context ID equals tenant ID. The DID is derived from the configured public host and the tenant ID. Keys, trusted issuers and issuer metadata come from tenant-scoped configuration.
-- **Resolver.** The connector uses the path-based resolver. The adapter ships behind `dcp.participant.resolver=path` (#444), and the connector default stays `fixed` until #448 switches it, moves CI to tenant DIDs and re-keys `default` records to a configured tenant. An operator of a single-tenant connector who wants to keep the configured DID sets `fixed`.
+- **Resolver.** The connector uses the path-based resolver. The adapter ships behind `dcp.participant.resolver=path` (#444), and the connector default stays `fixed` until #448 switches it and moves CI to tenant DIDs. #448 adds no data migration; `path` mode starts from a fresh or seeded database ([D-TEC-018](../../doc/decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)). An operator of a single-tenant connector who wants to keep the configured DID sets `fixed`.
 - **Tenant context.** The adapter sets the connector's tenant context from the resolved and authenticated participant, so connector-side code (audit, dashboard) attributes DCP work to the tenant.
 - **Admin authorization.** The adapter implements the participant admin authorization hook with the connector's existing tenant binding.
 - **Module boundaries.** DCP modules do not depend on `connector` or `tools`, and the dependency points from the connector to DCP only.

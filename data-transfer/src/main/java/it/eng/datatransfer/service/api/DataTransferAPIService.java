@@ -444,10 +444,20 @@ public class DataTransferAPIService {
             throw new DataTransferAPIException("Cannot resolve callback address for unknown role: " + transferProcess.getRole());
         }
 
-        GenericApiResponse<String> response = okHttpRestClient
-                .sendRequestProtocol(address,
-                        TransferSerializer.serializeProtocolJsonNode(transferCompletionMessage),
-                        credentialUtils::getConnectorCredentials);
+        // completeTransfer runs on the async download-executor thread after a pull/push transfer
+        // finishes, where TenantContextHolder is empty. Set it from the persisted transfer process
+        // so outbound DCP credential resolution still targets the owning tenant.
+        String previousTenantId = TenantContextHolder.getTenantId();
+        GenericApiResponse<String> response;
+        try {
+            TenantContextHolder.setTenantId(transferProcess.getTenantId());
+            response = okHttpRestClient
+                    .sendRequestProtocol(address,
+                            TransferSerializer.serializeProtocolJsonNode(transferCompletionMessage),
+                            credentialUtils::getConnectorCredentials);
+        } finally {
+            TenantContextHolder.setTenantId(previousTenantId);
+        }
         log.info("Response received {}", response);
         if (response.isSuccess()) {
             TransferProcess transferProcessCompleted = transferProcess.copyWithNewTransferState(TransferState.COMPLETED);

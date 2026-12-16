@@ -2,6 +2,7 @@ package it.eng.tools.service;
 
 import it.eng.tools.auth.keycloak.KeycloakTrustProperties;
 import it.eng.tools.controller.ApiEndpoints;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.event.AuditEvent;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.exception.DuplicateTenantRealmException;
@@ -25,6 +26,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Service for managing tenants.
@@ -35,9 +38,10 @@ public class TenantService {
 
     private static final Pattern TENANT_ID_PATTERN =
             Pattern.compile("^[a-zA-Z0-9-]+$");
-    private static final Set<String> RESERVED_TENANT_PATH_IDS = Set.of(
-            ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known",
-            "connector", "catalog", "negotiations", "transfers", "consumer");
+    private static final Set<String> RESERVED_TENANT_PATH_IDS = Stream.concat(
+            Stream.of(ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known"),
+            ProtocolEndpoints.TENANT_PATH_SEGMENTS.stream())
+            .collect(Collectors.toUnmodifiableSet());
     private static final int REALM_MAX_LENGTH = 255;
     private static final String MASTER_REALM = "master";
     private static final Pattern BUCKET_NAME_PATTERN =

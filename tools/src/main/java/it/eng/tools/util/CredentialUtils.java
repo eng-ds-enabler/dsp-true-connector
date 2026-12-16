@@ -9,6 +9,7 @@ import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.auth.M2mTokenCache;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.keycloak.KeycloakAuthenticationService;
+import it.eng.tools.service.TenantContextHolder;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.net.URI;
@@ -200,9 +202,11 @@ public class CredentialUtils {
 					return getConnectorCredentials();
 				}
 
+				String participantContextId = outboundParticipantContextId();
 				ParticipantContext participant = participantContextProvider
-						.findEnabled(dcpProperties.getParticipant().getId())
-						.orElseThrow(() -> new IllegalStateException("No enabled DCP participant is configured"));
+						.findEnabled(participantContextId)
+						.orElseThrow(() -> new IllegalStateException(
+								"No enabled DCP participant is configured for '" + participantContextId + "'"));
 				String[] scopes = parseScopes(vpScope);
 
 				log.debug("Generating VP JWT token for audience DID: {}", audienceDid);
@@ -236,6 +240,26 @@ public class CredentialUtils {
 		if (keycloak != null) {
 			keycloak.invalidateConnectorToken();
 		}
+	}
+
+	/**
+	 * Resolves the DCP participant context ID that an outbound request acts as.
+	 *
+	 * <p>In {@code path} mode each tenant has its own participant context, so the outbound VP JWT is
+	 * issued on behalf of the tenant bound to the current thread via {@link TenantContextHolder}. In
+	 * {@code fixed} mode, and in {@code path} mode when no tenant is bound, the statically configured
+	 * {@code dcp.participant.id} is used; the fixed provider serves no other participant, so a tenant in
+	 * context must not replace it.
+	 *
+	 * @return the participant context ID to use for outbound credential issuance
+	 */
+	private String outboundParticipantContextId() {
+		String tenantId = TenantContextHolder.getTenantId();
+		if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
+				&& StringUtils.hasText(tenantId)) {
+			return tenantId;
+		}
+		return dcpProperties.getParticipant().getId();
 	}
 
 	/**

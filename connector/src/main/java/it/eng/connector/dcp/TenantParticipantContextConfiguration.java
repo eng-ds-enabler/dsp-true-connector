@@ -8,6 +8,7 @@ import it.eng.dcp.common.participant.ParticipantContextResolver;
 import it.eng.dcp.common.participant.PathParticipantContextResolver;
 import it.eng.dcp.common.security.DcpAuthorities;
 import it.eng.dcp.common.security.DcpEndpointGroups;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.service.TenantParticipantIdPolicy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -46,7 +47,7 @@ public class TenantParticipantContextConfiguration {
     }
 
     /**
-     * Creates the tenant-aware resolver for DCP routes and Holder administration requests.
+     * Creates the tenant-aware resolver for DCP routes, DSP protocol routes, and Holder administration requests.
      *
      * @param dcpProperties the DCP base paths and reserved participant IDs
      * @return the tenant-aware participant resolver
@@ -56,12 +57,14 @@ public class TenantParticipantContextConfiguration {
         Set<String> reservedIds = new LinkedHashSet<>(dcpProperties.getParticipant().getReservedIds());
         PathParticipantContextResolver pathResolver =
                 new PathParticipantContextResolver(dcpProperties.basePaths(), reservedIds);
+        PathParticipantContextResolver dspProtocolPathResolver =
+                new PathParticipantContextResolver(Set.copyOf(ProtocolEndpoints.TENANT_PATH_SEGMENTS), reservedIds);
         List<String> holderAdministrationPaths = DcpEndpointGroups.from(dcpProperties)
                 .administrationEndpoints().stream()
                 .filter(endpoint -> DcpAuthorities.DCP_HOLDER_ADMIN.equals(endpoint.authority()))
                 .map(DcpEndpointGroups.AdministrationEndpoint::pathPattern)
                 .toList();
-        return new TenantParticipantContextResolver(pathResolver, holderAdministrationPaths);
+        return new TenantParticipantContextResolver(pathResolver, dspProtocolPathResolver, holderAdministrationPaths);
     }
 
     /**

@@ -122,6 +122,26 @@ class TenantParticipantContextFilterTest {
     }
 
     @Test
+    @DisplayName("a tenant-prefixed DSP protocol request resolves the tenant from its path")
+    void dspProtocolRequestResolvesTenantFromPath() throws Exception {
+        request = new MockHttpServletRequest("POST", "/tenant-a/negotiations/request");
+        filter = new TenantParticipantContextFilter(
+                new TenantParticipantContextResolver(
+                        new PathParticipantContextResolver(Set.of("dcp", "issuer"), Set.of()),
+                        new PathParticipantContextResolver(Set.of("negotiations", "transfers"), Set.of()),
+                        List.of("/api/did/**")),
+                provider);
+        when(provider.findEnabled("tenant-a")).thenReturn(Optional.of(participant("tenant-a")));
+        AtomicReference<String> tenantDuringRequest = new AtomicReference<>();
+
+        filter.doFilter(request, response,
+                (servletRequest, servletResponse) -> tenantDuringRequest.set(TenantContextHolder.getTenantId()));
+
+        assertEquals("tenant-a", tenantDuringRequest.get());
+        assertNull(TenantContextHolder.getTenantId());
+    }
+
+    @Test
     @DisplayName("tenant context is cleared when downstream request processing fails")
     void downstreamFailureStillClearsTenantContext() {
         when(resolver.resolve(request)).thenReturn(Optional.of("tenant-a"));

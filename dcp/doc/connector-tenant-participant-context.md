@@ -1,6 +1,6 @@
 # Connector Tenant and DCP Participant Context
 
-**Status:** Describes the behaviour merged in PR #476 (#444). #479 (I1) is implemented; sections marked **Target** describe planned alignment tracked in #480 (I2) and #481 (I3), under roadmap #397.
+**Status:** Describes the behaviour merged in PR #476 (#444), #479 (I1) and #448 (`path` is the connector default); sections marked **Target** describe planned alignment tracked in #480 (I2) and #481 (I3), under roadmap #397.
 
 This note explains how the connector's tenant model relates to DCP participant contexts, and how both differ from the existing DSP tenant routing and connector management APIs.
 
@@ -23,7 +23,7 @@ This note explains how the connector's tenant model relates to DCP participant c
 
 Current (before #479): a tenant may have `Tenant.id=engineering-a` and `Tenant.participantId=urn:connector:engineering-a`. DCP uses `engineering-a` as its participant context ID and builds the DID from that ID; DSP negotiation uses `urn:connector:engineering-a`. This pairing is not conformant when DCP authentication is on.
 
-Path mode (#479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. Existing tenants are re-keyed by the #448 migration, which also moves the seed files and CI configuration to DIDs. In `fixed` mode nothing changes.
+Path mode (#479): `Tenant.id=engineering-a`, participant context ID `engineering-a`, DID and `Tenant.participantId` both `did:web:connector.example:engineering-a`. If `participantId` is omitted at tenant creation it defaults to the DID; a different value is rejected. #448 moves the seed files and CI configuration to DIDs. It adds no migration ([D-TEC-018](../../doc/decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)): a tenant created in `fixed` mode keeps its `participantId` and is reported by a startup WARN, so `path` mode starts from a fresh or seeded database. In `fixed` mode nothing changes.
 
 ## Tenant ID rules
 
@@ -51,7 +51,7 @@ The connector-side classes added for #444 are:
 
 The library remains tenant-agnostic: `dcp-common` defines participant-context interfaces and single-participant defaults, not the connector's `Tenant` type. Another host can provide its own `ParticipantContextProvider`, `ParticipantContextResolver`, and `ParticipantAdminAuthorization`; it does not need to use tenant IDs.
 
-`fixed` remains the connector default. In fixed mode the DCP library's single-participant defaults continue to use `dcp.participant.id` (default `default`) and the existing DCP configuration. Setting `dcp.participant.resolver=path` opts into connector tenant mapping. `dcp.holder.enabled` and `dcp.verifier.enabled` control those DCP modules; `application.auth.dcp.enabled` is a separate switch for DCP authentication on the connector's **DSP protocol** security chain. The connector still has DCP Maven dependencies in this PR; removing them and publishing DCP from a separate project is tracked in #473 (#474/#475).
+`fixed` remains the `dcp-common` library default for hosts that assemble their own configuration. The connector's shipped `application-provider.properties` and `application-consumer.properties` set `dcp.participant.resolver=path` (#448), so a connector built from this repository maps every enabled tenant to its own participant by default; a single-tenant operator can still set `dcp.participant.resolver=fixed` explicitly to keep the DCP library's single-participant defaults (`dcp.participant.id`, default `default`) and the existing DCP configuration. `dcp.holder.enabled` and `dcp.verifier.enabled` control those DCP modules; `application.auth.dcp.enabled` is a separate switch for DCP authentication on the connector's **DSP protocol** security chain. The connector still has DCP Maven dependencies in this PR; removing them and publishing DCP from a separate project is tracked in #473 (#474/#475).
 
 ## Endpoint surfaces
 

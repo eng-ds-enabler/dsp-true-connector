@@ -205,6 +205,20 @@ done
 }
 ```
 
+### Tenant DCP identities
+
+The CI connectors run with `dcp.participant.resolver=path` (#448): each enabled tenant is its own DCP participant
+with a tenant DID and tenant-prefixed DCP routes, and the root `/.well-known/did.json` answers 404.
+
+| Tenant | DID | DID document (from the host) |
+|---|---|---|
+| `engineering-a` on Connector A | `did:web:connector-a%3A8080:engineering-a` | `http://localhost:8080/engineering-a/did.json` |
+| `engineering-b` on Connector B | `did:web:connector-b%3A8080:engineering-b` | `http://localhost:8090/engineering-b/did.json` |
+
+Holder routes follow the same prefix, for example `/engineering-a/dcp/presentations/query`. There is no data
+migration from `fixed` mode ([D-TEC-018](../decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)),
+so always start from fresh volumes (`down -v` in Step 7) when switching an environment between the modes.
+
 ### Step 5: Obtain Verifiable Credentials (MANDATORY)
 
 This step **must succeed** before running other tests:
