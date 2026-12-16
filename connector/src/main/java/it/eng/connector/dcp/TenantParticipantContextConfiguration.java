@@ -32,6 +32,13 @@ import java.util.Set;
 public class TenantParticipantContextConfiguration {
 
     /**
+     * DSP protocol group path segments that require a {@code /{tenantId}/...} prefix in path mode, matching the
+     * security matcher in {@code ConnectorSecurityConfig}.
+     */
+    private static final Set<String> DSP_PROTOCOL_BASE_PATHS =
+            Set.of("connector", "catalog", "negotiations", "transfers", "consumer");
+
+    /**
      * Creates the tenant-backed participant provider.
      *
      * @param tenantRepository the connector tenant registry
@@ -47,7 +54,7 @@ public class TenantParticipantContextConfiguration {
     }
 
     /**
-     * Creates the tenant-aware resolver for DCP routes and Holder administration requests.
+     * Creates the tenant-aware resolver for DCP routes, DSP protocol routes, and Holder administration requests.
      *
      * @param dcpProperties the DCP base paths and reserved participant IDs
      * @return the tenant-aware participant resolver
@@ -57,12 +64,14 @@ public class TenantParticipantContextConfiguration {
         Set<String> reservedIds = new LinkedHashSet<>(dcpProperties.getParticipant().getReservedIds());
         PathParticipantContextResolver pathResolver =
                 new PathParticipantContextResolver(dcpProperties.basePaths(), reservedIds);
+        PathParticipantContextResolver dspProtocolPathResolver =
+                new PathParticipantContextResolver(DSP_PROTOCOL_BASE_PATHS, reservedIds);
         List<String> holderAdministrationPaths = DcpEndpointGroups.from(dcpProperties)
                 .administrationEndpoints().stream()
                 .filter(endpoint -> DcpAuthorities.DCP_HOLDER_ADMIN.equals(endpoint.authority()))
                 .map(DcpEndpointGroups.AdministrationEndpoint::pathPattern)
                 .toList();
-        return new TenantParticipantContextResolver(pathResolver, holderAdministrationPaths);
+        return new TenantParticipantContextResolver(pathResolver, dspProtocolPathResolver, holderAdministrationPaths);
     }
 
     /**
