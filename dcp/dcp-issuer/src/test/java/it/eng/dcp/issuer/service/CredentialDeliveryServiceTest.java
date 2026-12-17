@@ -2,8 +2,10 @@ package it.eng.dcp.issuer.service;
 
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
-import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.model.*;
+import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.participant.ParticipantState;
+import it.eng.dcp.common.participant.SigningKeyReference;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.did.DidResolverService;
@@ -22,6 +24,7 @@ import org.mockito.MockitoAnnotations;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,7 +36,7 @@ class CredentialDeliveryServiceTest {
     @Mock private CredentialRequestRepository requestRepository;
     @Mock private SelfIssuedIdTokenService tokenService;
     @Mock private SimpleOkHttpRestClient httpClient;
-    @Mock private DidDocumentConfig config;
+    @Mock private IssuerIdentity issuerIdentity;
     @Mock private DidResolverService didResolverService;
     @Mock private DcpAuditEventPublisher auditPublisher;
 
@@ -44,18 +47,24 @@ class CredentialDeliveryServiceTest {
 
     private AutoCloseable closeable;
 
+    private final ParticipantContext participant = new ParticipantContext("default", "did:example:holder",
+            new SigningKeyReference("eckey.p12", "alias"), List.of(), Map.of(), null, ParticipantState.ENABLED);
+
     @BeforeEach
     void setUp() {
         closeable = MockitoAnnotations.openMocks(this);
+        lenient().when(issuerIdentity.participant()).thenReturn(participant);
 
         deliveryService = new CredentialDeliveryService(
-                requestRepository, tokenService, httpClient, config, didResolverService, auditPublisher
+                requestRepository, tokenService, issuerIdentity, httpClient, didResolverService, auditPublisher
         );
 
         testRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-123")
                 .holderDid("did:web:example.com:holder")
+                .clientAccessToken("holder-access-token")
                 .credentialIds(List.of("MembershipCredential"))
                 .status(CredentialStatus.PENDING)
                 .createdAt(Instant.now())
@@ -77,26 +86,31 @@ class CredentialDeliveryServiceTest {
 
     @Test
     void deliverCredentials_success() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
         when(httpClient.executeCall(any(Request.class))).thenReturn(createMockResponse(200, "OK"));
+        when(issuerIdentity.participant()).thenReturn(participant);
 
         boolean result = deliveryService.deliverCredentials("issuer-pid-123", testCredentials);
 
         assertTrue(result);
-        verify(requestRepository).save(argThat(req ->
-                req.getStatus() == CredentialStatus.ISSUED && req.getIssuerPid().equals("issuer-pid-123")));
+        verify(tokenService).createAndSignToken("did:web:example.com:holder", "holder-access-token", participant);
+        ArgumentCaptor<CredentialRequest> savedRequest = ArgumentCaptor.forClass(CredentialRequest.class);
+        verify(requestRepository).saveForParticipant(eq("default"), savedRequest.capture());
+        assertEquals(CredentialStatus.ISSUED, savedRequest.getValue().getStatus());
+        assertEquals("issuer-pid-123", savedRequest.getValue().getIssuerPid());
+        assertNull(savedRequest.getValue().getClientAccessToken());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DELIVERED, typeCaptor.getValue());
     }
 
     @Test
     void deliverCredentials_httpFailure_returnsFalse() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
@@ -105,36 +119,41 @@ class CredentialDeliveryServiceTest {
         boolean result = deliveryService.deliverCredentials("issuer-pid-123", testCredentials);
 
         assertFalse(result);
-        verify(requestRepository, never()).save(any());
+        verify(requestRepository, never()).saveForParticipant(anyString(), any());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED, typeCaptor.getValue());
     }
 
     @Test
     void rejectCredentialRequest_success() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
         when(httpClient.executeCall(any(Request.class))).thenReturn(createMockResponse(200, "OK"));
+        when(issuerIdentity.participant()).thenReturn(participant);
 
         boolean result = deliveryService.rejectCredentialRequest("issuer-pid-123", "Invalid credentials");
 
         assertTrue(result);
-        verify(requestRepository).save(argThat(req ->
-                req.getStatus() == CredentialStatus.REJECTED && req.getRejectionReason().equals("Invalid credentials")));
+        verify(tokenService).createAndSignToken("did:web:example.com:holder", "holder-access-token", participant);
+        ArgumentCaptor<CredentialRequest> savedRequest = ArgumentCaptor.forClass(CredentialRequest.class);
+        verify(requestRepository).saveForParticipant(eq("default"), savedRequest.capture());
+        assertEquals(CredentialStatus.REJECTED, savedRequest.getValue().getStatus());
+        assertEquals("Invalid credentials", savedRequest.getValue().getRejectionReason());
+        assertNull(savedRequest.getValue().getClientAccessToken());
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
-        verify(auditPublisher).publishEvent(typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
         assertEquals(DcpAuditEventType.CREDENTIAL_DENIED, typeCaptor.getValue());
     }
 
     @Test
     @DisplayName("Rejection message carries no placeholder credential and the Holder-side holderPid")
     void rejectCredentialRequest_messageHasNoPlaceholderCredential() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
@@ -163,41 +182,42 @@ class CredentialDeliveryServiceTest {
     @Test
     @DisplayName("Rejection without reason is sent and audited")
     void rejectCredentialRequest_nullReason_succeeds() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
         when(httpClient.executeCall(any(Request.class))).thenReturn(createMockResponse(200, "OK"));
 
         assertTrue(deliveryService.rejectCredentialRequest("issuer-pid-123", null));
-        verify(auditPublisher).publishEvent(eq(DcpAuditEventType.CREDENTIAL_DENIED), any(), any(), any(), any(), any(), any(), any());
+        verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.CREDENTIAL_DENIED), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
     void deliverCredentials_nullIssuerPid_returnsFalse() {
         assertFalse(deliveryService.deliverCredentials(null, testCredentials));
-        verify(requestRepository, never()).findByIssuerPid(any());
+        verify(requestRepository, never()).findByParticipantContextIdAndIssuerPid(eq("default"), any());
     }
 
     @Test
     void deliverCredentials_blankIssuerPid_returnsFalse() {
         assertFalse(deliveryService.deliverCredentials("", testCredentials));
-        verify(requestRepository, never()).findByIssuerPid(any());
+        verify(requestRepository, never()).findByParticipantContextIdAndIssuerPid(eq("default"), any());
     }
 
     @Test
     void deliverCredentials_requestNotFound_throwsException() {
-        when(requestRepository.findByIssuerPid("unknown-pid")).thenReturn(Optional.empty());
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "unknown-pid")).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> deliveryService.deliverCredentials("unknown-pid", testCredentials));
     }
 
     @Test
     void deliverCredentials_alreadyIssued_returnsFalse() {
         CredentialRequest issuedRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123").holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("MembershipCredential")).status(CredentialStatus.ISSUED)
                 .createdAt(Instant.now()).build();
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(issuedRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(issuedRequest));
         assertFalse(deliveryService.deliverCredentials("issuer-pid-123", testCredentials));
         verify(httpClient, never()).executeCall(any());
     }
@@ -205,10 +225,11 @@ class CredentialDeliveryServiceTest {
     @Test
     void deliverCredentials_alreadyRejected_returnsFalse() {
         CredentialRequest rejectedRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123").holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("MembershipCredential")).status(CredentialStatus.REJECTED)
                 .createdAt(Instant.now()).build();
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(rejectedRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(rejectedRequest));
         assertFalse(deliveryService.deliverCredentials("issuer-pid-123", testCredentials));
         verify(httpClient, never()).executeCall(any());
     }
@@ -216,10 +237,11 @@ class CredentialDeliveryServiceTest {
     @Test
     void deliverCredentials_invalidHolderPid_returnsFalse() {
         CredentialRequest invalidRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123").holderPid("invalid-pid")
                 .credentialIds(List.of("MembershipCredential")).status(CredentialStatus.PENDING)
                 .createdAt(Instant.now()).build();
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(invalidRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(invalidRequest));
         assertFalse(deliveryService.deliverCredentials("issuer-pid-123", testCredentials));
         verify(httpClient, never()).executeCall(any());
     }
@@ -227,28 +249,29 @@ class CredentialDeliveryServiceTest {
     @Test
     void rejectCredentialRequest_nullIssuerPid_returnsFalse() {
         assertFalse(deliveryService.rejectCredentialRequest(null, "reason"));
-        verify(requestRepository, never()).findByIssuerPid(any());
+        verify(requestRepository, never()).findByParticipantContextIdAndIssuerPid(eq("default"), any());
     }
 
     @Test
     void rejectCredentialRequest_blankIssuerPid_returnsFalse() {
         assertFalse(deliveryService.rejectCredentialRequest("", "reason"));
-        verify(requestRepository, never()).findByIssuerPid(any());
+        verify(requestRepository, never()).findByParticipantContextIdAndIssuerPid(eq("default"), any());
     }
 
     @Test
     void rejectCredentialRequest_requestNotFound_throwsException() {
-        when(requestRepository.findByIssuerPid("unknown-pid")).thenReturn(Optional.empty());
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "unknown-pid")).thenReturn(Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> deliveryService.rejectCredentialRequest("unknown-pid", "reason"));
     }
 
     @Test
     void rejectCredentialRequest_alreadyIssued_returnsFalse() {
         CredentialRequest issuedRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123").holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("MembershipCredential")).status(CredentialStatus.ISSUED)
                 .createdAt(Instant.now()).build();
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(issuedRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(issuedRequest));
         assertFalse(deliveryService.rejectCredentialRequest("issuer-pid-123", "reason"));
         verify(httpClient, never()).executeCall(any());
     }
@@ -256,28 +279,29 @@ class CredentialDeliveryServiceTest {
     @Test
     void rejectCredentialRequest_invalidHolderPid_returnsFalse() {
         CredentialRequest invalidRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123").holderPid("invalid-pid")
                 .credentialIds(List.of("MembershipCredential")).status(CredentialStatus.PENDING)
                 .createdAt(Instant.now()).build();
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(invalidRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(invalidRequest));
         assertFalse(deliveryService.rejectCredentialRequest("issuer-pid-123", "reason"));
         verify(httpClient, never()).executeCall(any());
     }
 
     @Test
     void rejectCredentialRequest_httpFailure_returnsFalse() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
         when(httpClient.executeCall(any(Request.class))).thenReturn(createMockResponse(500, "Internal Server Error"));
         assertFalse(deliveryService.rejectCredentialRequest("issuer-pid-123", "reason"));
-        verify(requestRepository, never()).save(any());
+        verify(requestRepository, never()).saveForParticipant(anyString(), any());
     }
 
     @Test
     void deliverCredentials_createsCorrectUrl_withTrailingSlash() throws Exception {
-        when(requestRepository.findByIssuerPid("issuer-pid-123")).thenReturn(Optional.of(testRequest));
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");
         when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
                 .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/"));

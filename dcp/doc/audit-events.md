@@ -25,6 +25,7 @@ Every `DcpAuditEvent` stored in MongoDB contains these fields:
 | Field | Type | Description |
 |---|---|---|
 | `id` | `String` | MongoDB document ID (auto-assigned) |
+| `participantContextId` | `String` | Owning participant context ID. Required: callers pass it to `DcpAuditEventPublisher.publishEvent()` (or set it on the builder), and `build()` rejects an event without it. Single-participant hosts use `ParticipantContext.DEFAULT_ID` (`"default"`). |
 | `eventType` | `DcpAuditEventType` | The event type label (human-readable JSON value) |
 | `timestamp` | `Instant` | UTC timestamp, set automatically at build time |
 | `description` | `String` | Human-readable summary of what happened |
@@ -224,6 +225,10 @@ The collection name is resolved at runtime from `DcpAuditProperties#getCollectio
 - **Default collection:** `dcp_audit_events`
 - **Shared collection** (combined with connector events): set `dcp.audit.collection-name=audit_events`
 - Persistence is guarded: any exception during write is caught and logged — it never disrupts the calling thread.
+- **Participant attribution.** The participant context ID is stored in the event on the publishing thread,
+  before the `@Async` listener runs, so an asynchronously persisted event keeps its participant; the listener
+  never derives it from thread-local state. An event without a participant is not published and the failure
+  is logged.
 - The listener is active only when `dcp.audit.enabled=true` (default).
 
 ### Example document
@@ -231,6 +236,7 @@ The collection name is resolved at runtime from `DcpAuditProperties#getCollectio
 ```json
 {
   "_id": "67d2f1a3b4e5c60012345678",
+  "participantContextId": "default",
   "eventType": "Presentation verified",
   "timestamp": "2026-03-13T10:45:00.123Z",
   "description": "Presentation validated: 1 presentation(s) verified",

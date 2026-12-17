@@ -23,7 +23,7 @@ jobs:
 
     env:
       REGISTRY: ghcr.io
-      IMAGE_NAME: engineering-research-and-development/dsp-true-connector
+      IMAGE_NAME: eng-ds-enabler/dsp-true-connector
 
     steps:
       - name: Checkout repository

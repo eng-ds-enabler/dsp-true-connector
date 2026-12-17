@@ -49,13 +49,15 @@ public class IssuerSecurityFailClosedIT extends BaseIssuerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"test\"}"))
                 .andExpect(status().isUnauthorized());
-        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any(), any());
+        verify(keyProvider, never()).rotate(any());
     }
 
     @Test
-    @DisplayName("Without administration users the public endpoints keep working")
-    void publicEndpoints_noUsers_unchanged() throws Exception {
+    @DisplayName("Without administration users the canonical and compatibility DID paths stay public")
+    void publicEndpoints_noUsers_followConfiguredDidPath() throws Exception {
         mockMvc.perform(get("/.well-known/did.json").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/issuer/did.json").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/issuer/metadata"))
                 .andExpect(status().isUnauthorized());

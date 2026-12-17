@@ -2,6 +2,7 @@ package it.eng.tools.service;
 
 import it.eng.tools.auth.keycloak.KeycloakTrustProperties;
 import it.eng.tools.controller.ApiEndpoints;
+import it.eng.tools.controller.ProtocolEndpoints;
 import it.eng.tools.event.AuditEvent;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.exception.DuplicateTenantRealmException;
@@ -16,6 +17,7 @@ import it.eng.tools.s3.service.BucketConnectionVerificationService;
 import it.eng.tools.s3.service.BucketCredentialsService;
 import it.eng.tools.s3.service.S3BucketProvisionService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,6 +26,8 @@ import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Service for managing tenants.
@@ -34,8 +38,10 @@ public class TenantService {
 
     private static final Pattern TENANT_ID_PATTERN =
             Pattern.compile("^[a-zA-Z0-9-]+$");
-    // Tenant-prefixed paths of this tenant ID would fall into the /internal/** security chain.
-    private static final String RESERVED_TENANT_ID = ApiEndpoints.INTERNAL_ROOT.substring(1);
+    private static final Set<String> RESERVED_TENANT_PATH_IDS = Stream.concat(
+            Stream.of(ApiEndpoints.INTERNAL_ROOT.substring(1), "api", "actuator", ".well-known"),
+            ProtocolEndpoints.TENANT_PATH_SEGMENTS.stream())
+            .collect(Collectors.toUnmodifiableSet());
     private static final int REALM_MAX_LENGTH = 255;
     private static final String MASTER_REALM = "master";
     private static final Pattern BUCKET_NAME_PATTERN =
@@ -56,6 +62,8 @@ public class TenantService {
     private final BucketConnectionVerificationService bucketConnectionVerificationService;
     private final String baseCallbackAddress;
     private final Set<String> reservedRealms;
+    private final Set<String> reservedTenantIds;
+    private TenantParticipantIdPolicy participantIdPolicy = tenantId -> Optional.empty();
 
     /**
      * Constructs the service with its repository, audit publisher, S3 provisioning
@@ -73,6 +81,8 @@ public class TenantService {
      *                                 injected from {@code application.keycloak.platform-realm}
      * @param adminRealm               the admin realm name, reserved and never assignable to a tenant;
      *                                 injected from {@code application.keycloak.admin-realm}
+     * @param dcpBasePath              the DCP Holder service base path
+     * @param issuerBasePath           the DCP Issuer service base path
      */
     public TenantService(TenantRepository tenantRepository,
                          AuditEventPublisher auditEventPublisher,
@@ -82,7 +92,9 @@ public class TenantService {
                          BucketConnectionVerificationService bucketConnectionVerificationService,
                          @Value("${application.baseURL}") String baseCallbackAddress,
                          @Value("${application.keycloak.platform-realm:platform}") String platformRealm,
-                         @Value("${application.keycloak.admin-realm:connector-admin}") String adminRealm) {
+                         @Value("${application.keycloak.admin-realm:connector-admin}") String adminRealm,
+                         @Value("${dcp.base-path.dcp:dcp}") String dcpBasePath,
+                         @Value("${dcp.base-path.issuer:issuer}") String issuerBasePath) {
         this.tenantRepository = tenantRepository;
         this.auditEventPublisher = auditEventPublisher;
         this.s3BucketProvisionService = s3BucketProvisionService;
@@ -92,6 +104,39 @@ public class TenantService {
         this.baseCallbackAddress = baseCallbackAddress;
         this.reservedRealms = Set.of(MASTER_REALM,
                 platformRealm.toLowerCase(Locale.ROOT), adminRealm.toLowerCase(Locale.ROOT));
+        Set<String> reservedIds = new HashSet<>();
+        RESERVED_TENANT_PATH_IDS.stream()
+                .map(TenantService::normalizeTenantPathId)
+                .forEach(reservedIds::add);
+        addReservedTenantPath(reservedIds, dcpBasePath);
+        addReservedTenantPath(reservedIds, issuerBasePath);
+        this.reservedTenantIds = Set.copyOf(reservedIds);
+    }
+
+    /**
+     * Registers the policy constraining tenant participant IDs; without one no constraint applies.
+     *
+     * @param participantIdPolicy the participant ID policy
+     */
+    @Autowired(required = false)
+    public void setParticipantIdPolicy(TenantParticipantIdPolicy participantIdPolicy) {
+        this.participantIdPolicy = participantIdPolicy;
+    }
+
+    /**
+     * Resolves the participant ID for a tenant being created.
+     *
+     * @param tenantId    the tenant identifier
+     * @param participantId the requested participant ID, possibly blank
+     * @return the requested participant ID, or the policy-expected one when omitted
+     * @throws IllegalArgumentException if it is omitted and no policy supplies a value
+     */
+    public String resolveParticipantId(String tenantId, String participantId) {
+        if (StringUtils.hasText(participantId)) {
+            return participantId;
+        }
+        return participantIdPolicy.expectedParticipantId(tenantId)
+                .orElseThrow(() -> new IllegalArgumentException("participantId is required."));
     }
 
     /**
@@ -160,7 +205,9 @@ public class TenantService {
      * (case-insensitive), and not be held by any other tenant (case-sensitive).
      *
      * <p>Participant IDs must be unique across all tenants.  If another tenant with the same
-     * {@code participantId} already exists, an {@link IllegalArgumentException} is thrown.
+     * {@code participantId} already exists, an {@link IllegalArgumentException} is thrown. When a
+     * {@link TenantParticipantIdPolicy} is registered, the {@code participantId} must equal the
+     * value it expects for the tenant.
      *
      * <p>Bucket handling depends on the resolved {@link BucketProvisioningMode}:
      * <ul>
@@ -183,7 +230,7 @@ public class TenantService {
      * @param tenant the tenant to save; {@code id} must be provided and valid
      * @param credentialsRequest optional request-only bucket credential fields
      * @return the saved tenant
-     * @throws IllegalArgumentException if the id format is invalid or reserved ({@code internal}), the id
+     * @throws IllegalArgumentException if the id format is invalid or reserved for a security or protocol path, the id
      *                                  already exists,
      *                                  another tenant already owns the resolved bucket name,
      *                                  or a tenant with the same participantId already exists
@@ -198,14 +245,20 @@ public class TenantService {
             throw new IllegalArgumentException(
                     "Tenant id '" + tenantId + "' is invalid: only alphanumeric characters and hyphens are allowed.");
         }
-        if (RESERVED_TENANT_ID.equalsIgnoreCase(tenantId)) {
+        if (reservedTenantIds.contains(normalizeTenantPathId(tenantId))) {
             throw new IllegalArgumentException(
-                    "Tenant id '" + tenantId + "' is invalid: '" + RESERVED_TENANT_ID + "' is reserved.");
+                    "Tenant id '" + tenantId + "' is invalid: it is reserved for a security or protocol path.");
         }
         tenantRepository.findById(tenantId)
                 .ifPresent(existing -> {
                     throw new IllegalArgumentException(
                             "Tenant with id '" + tenantId + "' already exists.");
+                });
+        participantIdPolicy.expectedParticipantId(tenantId)
+                .filter(expected -> !expected.equals(tenant.getParticipantId()))
+                .ifPresent(expected -> {
+                    throw new IllegalArgumentException("Tenant participantId '" + tenant.getParticipantId()
+                            + "' must equal '" + expected + "' for tenant '" + tenantId + "'.");
                 });
         tenantRepository.findByParticipantId(tenant.getParticipantId())
                 .ifPresent(existing -> {
@@ -411,6 +464,22 @@ public class TenantService {
                 .build());
         log.info("Updated tenant: {}", tenantId);
         return saved;
+    }
+
+    private static void addReservedTenantPath(Set<String> reservedIds, String configuredPath) {
+        if (StringUtils.hasText(configuredPath)) {
+            String normalizedPath = normalizeTenantPathId(configuredPath);
+            if (StringUtils.hasText(normalizedPath)) {
+                reservedIds.add(normalizedPath);
+            }
+        }
+    }
+
+    private static String normalizeTenantPathId(String path) {
+        if (!StringUtils.hasText(path)) {
+            return "";
+        }
+        return path.trim().replaceAll("^/+|/+$", "").toLowerCase(Locale.ROOT);
     }
 
     /**

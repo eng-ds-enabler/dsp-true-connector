@@ -85,7 +85,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Test Tenant\",\n  \"description\": \"Created by automated test\",\n  \"automaticNegotiation\": false,\n  \"automaticTransfer\": false,\n  \"id\": \"test-tenant-crud-id\",\n  \"participantId\": \"urn:test:connector\"\n}",
+              "raw": "{\n  \"name\": \"Test Tenant\",\n  \"description\": \"Created by automated test\",\n  \"automaticNegotiation\": false,\n  \"automaticTransfer\": false,\n  \"id\": \"test-tenant-crud-id\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -157,7 +157,7 @@
                   "  var jsonData = pm.response.json();",
                   "  pm.expect(jsonData.data.id).to.eql(pm.collectionVariables.get('NEW_TENANT_ID'));",
                   "  pm.expect(jsonData.data.name).to.eql('Test Tenant');",
-                  "  pm.expect(jsonData.data.participantId).to.eql('urn:test:connector');",
+                  "  pm.expect(jsonData.data.participantId).to.eql('did:web:connector-a%3A8080:test-tenant-crud-id');",
                   "});"
                 ]
               }
@@ -199,7 +199,7 @@
                   "  var jsonData = pm.response.json();",
                   "  pm.expect(jsonData.data.name).to.eql('Updated Tenant Name');",
                   "  pm.expect(jsonData.data.description).to.eql('Updated by automated test');",
-                  "  pm.expect(jsonData.data.participantId).to.eql('urn:test:connector');",
+                  "  pm.expect(jsonData.data.participantId).to.eql('did:web:connector-a%3A8080:test-tenant-crud-id');",
                   "  pm.expect(jsonData.data.automaticNegotiation).to.be.true;",
                   "});"
                 ]
@@ -216,7 +216,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Updated Tenant Name\",\n  \"description\": \"Updated by automated test\",\n  \"automaticNegotiation\": true,\n  \"automaticTransfer\": false,\n  \"id\": \"{{NEW_TENANT_ID}}\",\n  \"participantId\": \"urn:test:connector\"\n}",
+              "raw": "{\n  \"name\": \"Updated Tenant Name\",\n  \"description\": \"Updated by automated test\",\n  \"automaticNegotiation\": true,\n  \"automaticTransfer\": false,\n  \"id\": \"{{NEW_TENANT_ID}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

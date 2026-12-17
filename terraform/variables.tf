@@ -13,13 +13,13 @@ variable "rustfs_image" {
 variable "connector_image" {
   description = "DSP True Connector image to use"
   type        = string
-  default     = "ghcr.io/engineering-research-and-development/dsp-true-connector:latest"
+  default     = "ghcr.io/eng-ds-enabler/dsp-true-connector:latest"
 }
 
 variable "connector_ui_image" {
   description = "DSP True Connector UI image to use"
   type        = string
-  default     = "ghcr.io/engineering-research-and-development/dsp-true-connector-ui:latest"
+  default     = "ghcr.io/eng-ds-enabler/dsp-true-connector-ui:latest"
 }
 
 variable "auth_provider" {

@@ -6,12 +6,10 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.SignedJWT;
-import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
 import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.model.ProfileId;
-import it.eng.dcp.common.service.KeyService;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig.CredentialConfig;
 import it.eng.dcp.issuer.config.CredentialMetadataConfigLoader;
@@ -45,10 +43,7 @@ class CredentialIssuanceServiceTest {
     private IssuerProperties issuerProperties;
 
     @Mock
-    private KeyService keyService;
-
-    @Mock
-    private BaseDidDocumentConfiguration didDocumentConfig;
+    private IssuerIdentity issuerIdentity;
 
     @Mock
     private StatusListService statusListService;
@@ -90,6 +85,7 @@ class CredentialIssuanceServiceTest {
     @BeforeEach
     void setUp() throws JOSEException {
         testRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -111,14 +107,19 @@ class CredentialIssuanceServiceTest {
 
         // Setup mocks BEFORE creating the service
         when(issuerProperties.getConnectorDid()).thenReturn("did:web:issuer.example.com");
-        lenient().when(keyService.getSigningJwk(any())).thenReturn(testSigningKey);
+        lenient().when(issuerIdentity.signingKey()).thenReturn(testSigningKey);
+        lenient().when(issuerIdentity.did()).thenReturn("did:web:issuer.example.com");
+        lenient().when(issuerIdentity.participant()).thenReturn(
+                new it.eng.dcp.common.participant.ParticipantContext("default", "did:web:issuer.example.com",
+                        new it.eng.dcp.common.participant.SigningKeyReference("eckey.p12", "issuer"), List.of(),
+                        Map.of(), null, it.eng.dcp.common.participant.ParticipantState.ENABLED));
         // Always return a dummy status list entry for any call
-        lenient().when(statusListService.allocateStatusEntry(any(), any(), any()))
+        lenient().when(statusListService.allocateStatusEntry(any(), any(), any(), any()))
                 .thenReturn(new StatusListService.StatusListEntry("dummy-status-list-id", 0));
 
         // Remove default VC20 profile setup here. Each test must call setupCredentialConfigs explicitly.
 
-        issuanceService = new CredentialIssuanceService(issuerProperties, keyService, didDocumentConfig, statusListService, credentialMetadataConfigLoader);
+        issuanceService = new CredentialIssuanceService(issuerProperties, issuerIdentity, statusListService, credentialMetadataConfigLoader);
     }
 
     @Test
@@ -149,6 +150,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_success_organizationCredential() {
         CredentialRequest orgRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("test-holder-pid")
                 .holderDid(HOLDER_DID)
@@ -170,6 +172,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_success_multipleCredentials() {
         CredentialRequest multiRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("MembershipCredential", "OrganizationCredential"))
@@ -243,6 +246,7 @@ class CredentialIssuanceServiceTest {
     @DisplayName("Unknown credential ID is rejected instead of guessed")
     void generateCredentials_unknownCredentialId_rejected() {
         CredentialRequest unknownRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -264,6 +268,7 @@ class CredentialIssuanceServiceTest {
         config.getSupported().add(credentialConfig("id-vc20", "MembershipCredential", "vc20-bssl/jwt"));
         when(credentialMetadataConfigLoader.credentialMetadataConfig()).thenReturn(config);
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -284,6 +289,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_unknownCredentialType_generatesGeneric() {
         CredentialRequest customRequest = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-123")
                 .holderPid("did:web:example.com:holder")
                 .credentialIds(List.of("CustomCredential"))
@@ -382,7 +388,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_signingFailure_throwsException() {
         assertThrows(RuntimeException.class, () -> {
-            when(keyService.getSigningJwk(any())).thenThrow(new JOSEException("Signing failed"));
+            when(issuerIdentity.signingKey()).thenThrow(new RuntimeException("Signing failed"));
             issuanceService.generateCredentials(testRequest);
         });
     }
@@ -390,7 +396,7 @@ class CredentialIssuanceServiceTest {
     @Test
     void generateCredentials_allCredentialsFail_throwsException() {
         assertThrows(IllegalStateException.class, () -> {
-            when(keyService.getSigningJwk(any())).thenThrow(new RuntimeException("Key generation failed"));
+            when(issuerIdentity.signingKey()).thenThrow(new RuntimeException("Key generation failed"));
             issuanceService.generateCredentials(testRequest);
         });
     }
@@ -399,6 +405,7 @@ class CredentialIssuanceServiceTest {
     @DisplayName("A request where one credential fails delivers none of them and names the failed one")
     void generateCredentials_mixedSuccessAndFailure_throwsAndReturnsNothing() throws JOSEException {
         CredentialRequest mixed = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
                 .issuerPid("issuer-pid-mixed")
                 .holderPid("holder-pid-456")
                 .holderDid(HOLDER_DID)
@@ -407,7 +414,7 @@ class CredentialIssuanceServiceTest {
                 .createdAt(Instant.now())
                 .build();
         // The first credential is signed, the second one fails
-        when(keyService.getSigningJwk(any())).thenReturn(testSigningKey).thenThrow(new RuntimeException("sign failed"));
+        when(issuerIdentity.signingKey()).thenReturn(testSigningKey).thenThrow(new RuntimeException("sign failed"));
 
         CredentialIssuanceException ex = assertThrows(CredentialIssuanceException.class,
                 () -> issuanceService.generateCredentials(mixed));
@@ -423,7 +430,7 @@ class CredentialIssuanceServiceTest {
 
         assertNotNull(credentials);
         assertEquals(1, credentials.size());
-        verify(keyService, atLeastOnce()).getSigningJwk(any());
+        verify(issuerIdentity, atLeastOnce()).signingKey();
     }
 
     // ============================================

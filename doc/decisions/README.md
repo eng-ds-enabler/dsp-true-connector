@@ -14,6 +14,7 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-ARC-006](architecture/D-ARC-006-per-realm-role-allow-list-and-per-tenant-realm-credentials.md) | Per-realm role allow-list with tenant binding (per-tenant realm credentials part withdrawn) | Accepted | Architecture |
 | [D-ARC-007](architecture/D-ARC-007-dcp-participant-context.md) | DCP participant context: one identity, route, key set and data partition per participant | Accepted | Architecture |
 | [D-ARC-008](architecture/D-ARC-008-endpoint-zone-security.md) | Endpoint zone security: one chain, one token type and one verifier per URL zone, deny by default | Accepted | Architecture |
+| [D-ARC-009](architecture/D-ARC-009-standalone-dcp-issuer-single-participant.md) | Standalone DCP Issuer uses one participant identity | Accepted | Architecture |
 | [D-TEC-001](technical/D-TEC-001-mongodb-persistence.md)                  | MongoDB as the persistence layer | Accepted | Technical |
 | [D-TEC-002](technical/D-TEC-002-testcontainers-integration-testing.md)   | Testcontainers for integration testing | Accepted | Technical |
 | [D-TEC-003](technical/D-TEC-003-async-s3-multipart-upload.md)            | Asynchronous parallel S3 multipart upload | Accepted | Technical |
@@ -28,6 +29,11 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-012](technical/D-TEC-012-publish-test-tag-after-green-run.md)    | Move the `test` image tag only after a green integration test run | Accepted | Technical |
 | [D-TEC-013](technical/D-TEC-013-issuer-admin-api-http-basic.md)       | HTTP Basic with configured users for the Issuer administration API | Accepted | Technical |
 | [D-TEC-014](technical/D-TEC-014-credential-service-access-token-format.md) | Credential Service access tokens are holder-signed JWTs bound to the Verifier | Accepted | Technical |
+| [D-TEC-015](../../dcp/doc/decisions/D-TEC-015-credential-delivery-token-forwarding.md) | Authenticate credential callbacks and forward the Holder access token | Accepted | Technical |
+| [D-TEC-016](../../dcp/doc/decisions/deprecated/D-TEC-016-temporary-did-document-key-publication.md) | Temporary shared-key publication for path-routed DID documents | Superseded | Technical |
+| [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
+| [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
+| [D-TEC-018](technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md) | No upgrade migration for the switch to tenant DCP identities | Accepted | Technical |
 
 ## Structure
 
