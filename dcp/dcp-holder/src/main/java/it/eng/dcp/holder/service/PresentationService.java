@@ -71,12 +71,14 @@ public class PresentationService {
      * @param holderDid the DID of the holder that owns this Credential Service
      * @param accessTokenClaims the validated access token claims with authorized scopes
      * @param participant the participant that owns this Credential Service and signs the presentations
+     * @param verifierDid the DID of the verifier querying this credential service
      * @return the presentation response with only authorized credentials of the holder
      */
     public PresentationResponseMessage createPresentation(PresentationQueryMessage query,
                                                            String holderDid,
                                                            JWTClaimsSet accessTokenClaims,
-                                                           ParticipantContext participant) {
+                                                           ParticipantContext participant,
+                                                           String verifierDid) {
         List<String> authorizedScopes = extractScopesFromClaims(accessTokenClaims);
         List<String> requestedScopes = query.getScope();
         warnOnUnqualifiedScopes(requestedScopes);
@@ -88,7 +90,23 @@ public class PresentationService {
                 requestedScopes, authorizedScopes, effectiveScopes);
 
         List<VerifiableCredential> fetched = fetchCredentialsByScopes(participant.id(), holderDid, effectiveScopes);
-        return buildPresentationResponse(fetched, participant);
+        return buildPresentationResponse(fetched, participant, verifierDid);
+    }
+
+    /**
+     * Create a presentation response without verifier binding.
+     *
+     * @param query the presentation query message
+     * @param holderDid the holder DID
+     * @param accessTokenClaims the validated access token claims
+     * @param participant the participant that owns this Credential Service and signs the presentations
+     * @return the presentation response
+     */
+    public PresentationResponseMessage createPresentation(PresentationQueryMessage query,
+                                                           String holderDid,
+                                                           JWTClaimsSet accessTokenClaims,
+                                                           ParticipantContext participant) {
+        return createPresentation(query, holderDid, accessTokenClaims, participant, null);
     }
 
     /**
@@ -406,9 +424,12 @@ public class PresentationService {
      *
      * @param fetched The credentials to include in presentations
      * @param participant The participant whose key signs the presentations
+     * @param verifierDid The DID of the verifier receiving the presentations
      * @return The presentation response message
      */
-    private PresentationResponseMessage buildPresentationResponse(List<VerifiableCredential> fetched, ParticipantContext participant) {
+    private PresentationResponseMessage buildPresentationResponse(List<VerifiableCredential> fetched,
+                                                                  ParticipantContext participant,
+                                                                  String verifierDid) {
 
         // Group by profileId (null profile grouped under default VC20_BSSL_JWT)
         Map<ProfileId, List<VerifiableCredential>> groups = fetched.stream()
@@ -453,7 +474,7 @@ public class PresentationService {
 
             // All official DCP profiles use JWT format
             String format = profile.getFormat();
-            Object signed = vpSigner.sign(vp, format, participant);
+            Object signed = vpSigner.sign(vp, format, participant, verifierDid);
             signedPresentations.add(signed);
         }
 

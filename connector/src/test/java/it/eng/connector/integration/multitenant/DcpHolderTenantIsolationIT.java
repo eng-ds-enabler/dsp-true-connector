@@ -171,7 +171,7 @@ class DcpHolderTenantIsolationIT extends AbstractTenantIsolationIT {
         seedPresentationCredentials();
         stubPresentationAuthorization(TYPE_SCOPE);
         when(verifiablePresentationSigner.sign(any(VerifiablePresentation.class), eq("jwt"),
-                any(ParticipantContext.class))).thenReturn("signed-presentation");
+                any(ParticipantContext.class), any())).thenReturn("signed-presentation");
         ArgumentCaptor<VerifiablePresentation> presentationCaptor =
                 ArgumentCaptor.forClass(VerifiablePresentation.class);
 
@@ -182,7 +182,7 @@ class DcpHolderTenantIsolationIT extends AbstractTenantIsolationIT {
                 .andExpect(status().isOk());
 
         verify(verifiablePresentationSigner).sign(presentationCaptor.capture(), eq("jwt"),
-                any(ParticipantContext.class));
+                any(ParticipantContext.class), any());
         assertEquals(List.of(CREDENTIAL_A_ID), presentationCaptor.getValue().getCredentialIds());
     }
 
@@ -202,7 +202,7 @@ class DcpHolderTenantIsolationIT extends AbstractTenantIsolationIT {
         JsonNode response = jsonMapper.readTree(result.getResponse().getContentAsString());
         assertTrue(response.path("presentation").isEmpty());
         verify(verifiablePresentationSigner, never()).sign(any(VerifiablePresentation.class), anyString(),
-                any(ParticipantContext.class));
+                any(ParticipantContext.class), any());
     }
 
     @Test
@@ -221,7 +221,7 @@ class DcpHolderTenantIsolationIT extends AbstractTenantIsolationIT {
         verify(selfIssuedIdTokenService).validateToken(eq(VERIFIER_TOKEN), participantCaptor.capture());
         assertEquals(TENANT_B, participantCaptor.getValue().id());
         verify(verifiablePresentationSigner, never()).sign(any(VerifiablePresentation.class), anyString(),
-                any(ParticipantContext.class));
+                any(ParticipantContext.class), any());
     }
 
     @Test

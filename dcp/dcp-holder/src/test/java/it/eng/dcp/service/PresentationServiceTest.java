@@ -132,7 +132,7 @@ class PresentationServiceTest {
                 .build();
 
         when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-        when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+        when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                 .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.signature");
 
         // Act
@@ -151,7 +151,7 @@ class PresentationServiceTest {
         System.out.println("JWT Presentation: " + jwtString);
 
         // Verify that vpSigner.sign was called with "jwt" format
-        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant));
+        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any());
     }
 
     @Test
@@ -181,7 +181,7 @@ class PresentationServiceTest {
                 .build();
 
         when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-        when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+        when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                 .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.signature");
 
         // Act
@@ -194,7 +194,7 @@ class PresentationServiceTest {
                    "Should return JWT based on presentationDefinition format");
 
         // Verify that vpSigner.sign was called with "jwt" format
-        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant));
+        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any());
     }
 
     @Test
@@ -230,7 +230,7 @@ class PresentationServiceTest {
         ObjectNode jsonLdPresentation = mapper.createObjectNode();
         jsonLdPresentation.put("id", "urn:uuid:vp-123");
 
-        when(vpSigner.sign(any(VerifiablePresentation.class), eq("json-ld"), eq(participant)))
+        when(vpSigner.sign(any(VerifiablePresentation.class), eq("json-ld"), eq(participant), any()))
                 .thenReturn(jsonLdPresentation);
 
         // Act
@@ -243,7 +243,7 @@ class PresentationServiceTest {
                    "Should return JSON-LD based on presentationDefinition format");
 
         // Verify that vpSigner.sign was called with "json-ld" format
-        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("json-ld"), eq(participant));
+        verify(vpSigner).sign(any(VerifiablePresentation.class), eq("json-ld"), eq(participant), any());
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -276,7 +276,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -314,7 +314,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -343,7 +343,7 @@ class PresentationServiceTest {
                     .scope(List.of("Iso27001Credential"))
                     .build();
 
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -398,7 +398,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -436,7 +436,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -487,7 +487,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -531,7 +531,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -695,7 +695,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -732,7 +732,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -781,7 +781,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJno25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -839,7 +839,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -876,7 +876,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -913,7 +913,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -971,7 +971,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1011,7 +1011,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1051,7 +1051,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJno25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1104,7 +1104,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1146,7 +1146,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1210,7 +1210,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc1, vc2, vc3));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1273,7 +1273,7 @@ class PresentationServiceTest {
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcType1, vcType2));
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vcId));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When
@@ -1318,7 +1318,7 @@ class PresentationServiceTest {
                     .build();
 
             when(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(eq("default"), eq(HOLDER_DIDS), anyList())).thenReturn(List.of(vc));
-            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant)))
+            when(vpSigner.sign(any(VerifiablePresentation.class), eq("jwt"), eq(participant), any()))
                     .thenReturn("eyJhbGciOiJub25lIn0.eyJ2cElkIjoidGVzdCJ9.");
 
             // When

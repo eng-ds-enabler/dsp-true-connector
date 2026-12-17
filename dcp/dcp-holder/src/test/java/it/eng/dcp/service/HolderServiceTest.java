@@ -278,7 +278,8 @@ class HolderServiceTest {
         PresentationQueryAuthorization authorization =
                 new PresentationQueryAuthorization("did:example:verifier", holderDid, claims);
 
-        when(presentationService.createPresentation(query, holderDid, claims, participant)).thenReturn(expectedResponse);
+        when(presentationService.createPresentation(query, holderDid, claims, participant, "did:example:verifier"))
+                .thenReturn(expectedResponse);
         when(query.getScope()).thenReturn(List.of("MembershipCredential"));
 
         // Act
@@ -287,7 +288,7 @@ class HolderServiceTest {
         // Assert
         assertNotNull(result);
         assertEquals(expectedResponse, result);
-        verify(presentationService).createPresentation(query, holderDid, claims, participant);
+        verify(presentationService).createPresentation(query, holderDid, claims, participant, "did:example:verifier");
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
