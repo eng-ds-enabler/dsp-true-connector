@@ -4,6 +4,7 @@ import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.ProfileId;
+import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig.CredentialConfig;
 import it.eng.dcp.issuer.config.CredentialMetadataConfigLoader;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -14,6 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.text.ParseException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +29,26 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
     @Autowired
     private CredentialMetadataConfigLoader credentialMetadataConfigLoader;
 
+    @Autowired
+    private CredentialRequestRepository credentialRequestRepository;
+
+    @Test
+    @DisplayName("The client's access token survives request persistence")
+    public void clientAccessTokenSurvivesPersistence() {
+        CredentialRequest request = CredentialRequest.Builder.newInstance()
+                .participantContextId("default")
+                .holderPid("holder-pid-" + UUID.randomUUID())
+                .credentialIds(List.of("membership"))
+                .clientAccessToken("holder-access-token")
+                .build();
+
+        credentialRequestRepository.saveForParticipant("default", request);
+
+        CredentialRequest loaded = credentialRequestRepository
+                .findByParticipantContextIdAndIssuerPid("default", request.getIssuerPid()).orElseThrow();
+        assertThat(loaded.getClientAccessToken()).isEqualTo("holder-access-token");
+    }
+
     @Test
     public void generateVC11Credentials_Test() throws ParseException {
         var vc11ProfileId = credentialMetadataConfigLoader.credentialMetadataConfig().getSupported().stream()
@@ -35,6 +57,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("No CredentialConfig with profile 'vc-1.1-profile' found"));
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("did:web:holder.example.com")
             .credentialIds(List.of(vc11ProfileId))
             .build();
@@ -76,6 +99,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
                 .orElseThrow(() -> new IllegalArgumentException("No CredentialConfig with profile 'vc-1.1-profile' found"));
 
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("did:web:holder.example.com")
             .credentialIds(List.of(vc20ProfileId))
             // If your system requires specifying the profile, do so here.
@@ -113,6 +137,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
     @DisplayName("The shipped CompanyCredential ID yields a CompanyCredential with the vc20-bssl/jwt profile")
     public void companyCredentialIdYieldsCompanyCredentialVc20() throws Exception {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
+            .participantContextId("default")
             .holderPid("holder-pid-1")
             .holderDid("did:web:holder.example.com")
             .credentialIds(List.of("urn:uuid:d5c77b0e-7f4e-4fd5-8c5f-28b5fc3f96d1"))

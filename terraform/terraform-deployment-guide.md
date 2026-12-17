@@ -64,7 +64,7 @@ The browser UI signs in directly to Keycloak using Authorization Code with PKCE 
 connector, which validates it. The UIs receive only `AUTH_PROVIDER`, `KEYCLOAK_URL`, `KEYCLOAK_CLIENT_ID=keycloak-api`,
 and `KEYCLOAK_ADMIN_REALM=connector-admin`; a client secret must never be passed to the UI. The
 `connector_ui_image` must be built from the
-[UI repository](https://github.com/Engineering-Research-and-Development/dsp-true-connector-ui) with Keycloak login support. The configured origins
+[UI repository](https://github.com/eng-ds-enabler/dsp-true-connector-ui) with Keycloak login support. The configured origins
 `connector_a_ui_origin` and `connector_b_ui_origin` default to `http://localhost:4200` and `http://localhost:4300`.
 For each origin, the public `keycloak-api` client must allow exactly `<origin>/auth/callback` and `<origin>/login`,
 and list the origin as a web origin. The Terraform-managed realm import applies this allow-list to all four seeded
@@ -197,8 +197,8 @@ kind load docker-image dsp-true-connector:local --name dsp-cluster
 
 ```sh
 # Linux / WSL Ubuntu
-docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:local ./connector
-kind load docker-image ghcr.io/engineering-research-and-development/dsp-true-connector:local --name dsp-cluster
+docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:local ./connector
+kind load docker-image ghcr.io/eng-ds-enabler/dsp-true-connector:local --name dsp-cluster
 ```
 
 Then override the image variable:

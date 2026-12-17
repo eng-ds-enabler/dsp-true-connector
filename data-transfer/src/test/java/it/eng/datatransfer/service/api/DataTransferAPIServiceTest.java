@@ -361,6 +361,29 @@ class DataTransferAPIServiceTest {
     }
 
     @Test
+    @DisplayName("Complete transfer process sends the outbound request under the transfer process's own tenant, "
+            + "even without caller tenant context, and restores the previous context afterward")
+    public void completeTransfer_resolvesOutboundCredentialsFromTransferProcessTenant() {
+        List<String> tenantDuringOutboundCall = new ArrayList<>();
+        when(okHttpRestClient.sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class)))
+                .thenAnswer(invocation -> {
+                    tenantDuringOutboundCall.add(TenantContextHolder.getTenantId());
+                    return apiResponse;
+                });
+        when(apiResponse.isSuccess()).thenReturn(true);
+        when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()))
+                .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
+
+        // Simulate the async download-executor thread: no caller tenant context is set.
+        TenantContextHolder.clear();
+
+        apiService.completeTransfer(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId());
+
+        assertEquals(List.of(DataTransferMockObjectUtil.TENANT_ID), tenantDuringOutboundCall);
+        assertNull(TenantContextHolder.getTenantId());
+    }
+
+    @Test
     @DisplayName("Complete transfer process failed - transfer process not found")
     public void completeTransfer_failedNegotiationNotFound() {
         assertThrows(DataTransferAPIException.class, () -> apiService.completeTransfer(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()));

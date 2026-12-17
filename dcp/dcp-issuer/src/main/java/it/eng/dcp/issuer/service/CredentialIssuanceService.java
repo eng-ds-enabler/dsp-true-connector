@@ -1,8 +1,6 @@
 package it.eng.dcp.issuer.service;
 
-import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
 import it.eng.dcp.common.model.*;
-import it.eng.dcp.common.service.KeyService;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig;
 import it.eng.dcp.issuer.config.CredentialMetadataConfigLoader;
 import it.eng.dcp.issuer.config.IssuerProperties;
@@ -26,26 +24,23 @@ import java.util.Map;
 public class CredentialIssuanceService {
 
     private final IssuerProperties issuerProperties;
+    private final IssuerIdentity issuerIdentity;
     private final CredentialGeneratorFactory credentialGeneratorFactory;
     private final StatusListService statusListService;
     private final ProfileExtractor profileExtractor = new ProfileExtractor();
     private final CredentialMetadataConfigLoader credentialMetadataConfigLoader;
 
     @Autowired
-    public CredentialIssuanceService(IssuerProperties issuerProperties, KeyService keyService,
-                                     BaseDidDocumentConfiguration didDocumentConfig,
+    public CredentialIssuanceService(IssuerProperties issuerProperties, IssuerIdentity issuerIdentity,
                                      StatusListService statusListService,
                                      CredentialMetadataConfigLoader credentialMetadataConfigLoader) {
         this.issuerProperties = issuerProperties;
+        this.issuerIdentity = issuerIdentity;
         this.statusListService = statusListService;
         this.credentialMetadataConfigLoader = credentialMetadataConfigLoader;
 
         // Create JWT generator factory
-        VcJwtGeneratorFactory jwtGeneratorFactory = new VcJwtGeneratorFactory(
-                issuerProperties.getConnectorDid(),
-                keyService,
-                didDocumentConfig
-        );
+        VcJwtGeneratorFactory jwtGeneratorFactory = new VcJwtGeneratorFactory(issuerIdentity);
 
         // Create credential generator factory
         this.credentialGeneratorFactory = new CredentialGeneratorFactory(
@@ -221,7 +216,8 @@ public class CredentialIssuanceService {
 //        var profile = context.getProfileId();
         if (profile == ProfileId.VC11_SL2021_JWT || profile == ProfileId.VC20_BSSL_JWT) {
             StatusListService.StatusListEntry entry = statusListService.allocateStatusEntry(
-                    issuerProperties.getConnectorDid(), StatusListService.REVOCATION_PURPOSE, profile);
+                    issuerIdentity.participant().id(), issuerProperties.getConnectorDid(),
+                    StatusListService.REVOCATION_PURPOSE, profile);
             return credentialGeneratorFactory
                     .createGeneratorWithStatus(credentialType)
                     .generateCredential(context, entry.statusListCredential(), entry.index());

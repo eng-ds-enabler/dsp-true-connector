@@ -23,7 +23,7 @@ Always reference these before making decisions or writing code:
 
 ## Process Discipline
 
-- Work is tracked in the [GitHub Project dashboard](https://github.com/users/Engineering-Research-and-Development/projects/2) (private — request access). The board uses six columns: **Backlog | To Do | Ready | In Progress | In Review | Done** (see the GitHub-Integrated Task Workflow below). There is no in-repo task breakdown.
+- Work is tracked in the [GitHub Project dashboard](https://github.com/users/eng-ds-enabler/projects/2) (private — request access). The board uses six columns: **Backlog | To Do | Ready | In Progress | In Review | Done** (see the GitHub-Integrated Task Workflow below). There is no in-repo task breakdown.
 - Follow the Scrum workflow in [`doc/development_procedure.md`](doc/development_procedure.md): tasks must satisfy **Definition of Ready** before work starts and **Definition of Done** before they close.
 - Feature branches are created from a **synchronized `develop` branch**, squash-merged back via reviewed PR, then deleted.
 - Do **not** extend the scope of the current task. If something out of scope needs attention, create a new backlog task instead.

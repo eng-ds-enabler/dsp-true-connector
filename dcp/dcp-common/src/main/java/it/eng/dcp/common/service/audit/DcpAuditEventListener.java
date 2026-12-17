@@ -53,6 +53,9 @@ public class DcpAuditEventListener {
      * {@code @Async} with {@code @TransactionalEventListener} would silently suppress
      * delivery when no transaction is active.
      *
+     * <p>The participant context ID is read from the event, where the publisher stored it
+     * on the calling thread; the listener never derives it from the current thread.
+     *
      * @param event the audit event to persist
      */
     @Async
@@ -65,8 +68,8 @@ public class DcpAuditEventListener {
             } else {
                 mongoTemplate.save(event, collectionName);
             }
-            log.debug("DCP audit event persisted: type={}, source={}, collection={}",
-                    event.getEventType(), event.getSource(), collectionName);
+            log.debug("DCP audit event persisted: type={}, participant={}, source={}, collection={}",
+                    event.getEventType(), event.getParticipantContextId(), event.getSource(), collectionName);
         } catch (Exception e) {
             log.error("Failed to persist DCP audit event type={}: {}",
                     event.getEventType(), e.getMessage(), e);

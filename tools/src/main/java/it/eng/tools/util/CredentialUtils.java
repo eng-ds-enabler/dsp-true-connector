@@ -1,12 +1,15 @@
 package it.eng.tools.util;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
+import it.eng.dcp.common.config.DcpProperties;
+import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.participant.ParticipantContextProvider;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.auth.M2mTokenCache;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.keycloak.KeycloakAuthenticationService;
+import it.eng.tools.service.TenantContextHolder;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -15,11 +18,13 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import java.io.IOException;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
@@ -29,8 +34,8 @@ import java.util.concurrent.ConcurrentMap;
  * <p>Connector-to-connector credentials come from one of these sources:
  * <ul>
  *   <li>DCP self-issued ID token (when {@code dcp.vp.enabled=true} and a target URL is given): the
- *       target's DID is resolved from {@code {baseUrl}/.well-known/did.json} (cached in memory) and
- *       used as the audience of a token from {@link SelfIssuedIdTokenService}.</li>
+ *       target's DID is resolved from its DID document (cached in memory) and used as the audience of a token
+ *       from {@link SelfIssuedIdTokenService}. Path mode uses the participant prefix in the target URL.</li>
  *   <li>{@code INTERNAL} mode: a locally minted protocol JWT from {@link ConnectorCredentialProvider}.</li>
  *   <li>{@code KEYCLOAK} mode: the {@code platform} realm client credentials token from
  *       {@link KeycloakAuthenticationService}.</li>
@@ -49,7 +54,8 @@ public class CredentialUtils {
 
 	// DCP services for self-issued ID token generation
 	private final SelfIssuedIdTokenService selfIssuedIdTokenService;
-	private final BaseDidDocumentConfiguration didDocumentConfig;
+	private final ParticipantContextProvider participantContextProvider;
+	private final DcpProperties dcpProperties;
 
 	private final M2mTokenCache m2mTokenCache;
 	private final ObjectProvider<ConnectorCredentialProvider> connectorCredentialProvider;
@@ -87,7 +93,8 @@ public class CredentialUtils {
 	 *
 	 * @param okHttpClient                  HTTP client used to fetch DID documents (DCP)
 	 * @param selfIssuedIdTokenService      DCP service that issues self-issued ID tokens
-	 * @param didDocumentConfig             DCP DID document configuration of this connector
+	 * @param participantContextProvider    provider of the DCP participant this connector acts as
+	 * @param dcpProperties                 DCP properties, naming the configured participant
 	 * @param m2mTokenCache                 the cache holding INTERNAL-mode M2M JWTs
 	 * @param connectorCredentialProvider   optional issuer of the locally minted connector-to-connector
 	 *                                      token in INTERNAL mode; empty in KEYCLOAK/DISABLED mode
@@ -96,13 +103,15 @@ public class CredentialUtils {
 	@Autowired
 	public CredentialUtils(OkHttpClient okHttpClient,
 			SelfIssuedIdTokenService selfIssuedIdTokenService,
-			BaseDidDocumentConfiguration didDocumentConfig,
+			ParticipantContextProvider participantContextProvider,
+			DcpProperties dcpProperties,
 			M2mTokenCache m2mTokenCache,
 			ObjectProvider<ConnectorCredentialProvider> connectorCredentialProvider,
 			ObjectProvider<KeycloakAuthenticationService> keycloakAuthenticationService) {
 		this.okHttpClient = okHttpClient;
 		this.selfIssuedIdTokenService = selfIssuedIdTokenService;
-		this.didDocumentConfig = didDocumentConfig;
+		this.participantContextProvider = participantContextProvider;
+		this.dcpProperties = dcpProperties;
 		this.m2mTokenCache = m2mTokenCache;
 		this.connectorCredentialProvider = connectorCredentialProvider;
 		this.keycloakAuthenticationService = keycloakAuthenticationService;
@@ -137,23 +146,36 @@ public class CredentialUtils {
 	}
 
 	/**
+	 * Tells whether outbound protocol requests carry a DCP Self-Issued ID Token.
+	 *
+	 * @return {@code true} when {@code dcp.vp.enabled=true} and the DCP services are available
+	 */
+	public boolean isDcpOutboundEnabled() {
+		return vpEnabled && selfIssuedIdTokenService != null && participantContextProvider != null;
+	}
+
+	/**
 	 * Retrieves connector credentials for protocol communication to a specific target.
 	 *
-	 * <p>When DCP is enabled ({@code dcp.vp.enabled=true}):
+	 * <p>When DCP is enabled ({@code dcp.vp.enabled=true}), a fixed resolver fetches the host's
+	 * {@code /.well-known/did.json} document. Path mode fetches the participant document for a non-reserved first path
+	 * segment, or the host's root document when the target URL has no participant path.
+	 *
+	 * <p>For either mode:
 	 * <ol>
-	 *   <li>Normalizes the target URL (strip paths, keep only base URL)</li>
-	 *   <li>Fetches DID document from {baseUrl}/.well-known/did.json (with caching)</li>
+	 *   <li>Normalizes the target URL to its origin</li>
+	 *   <li>Fetches the corresponding DID document (with caching)</li>
 	 *   <li>Extracts the DID from the document's "id" field</li>
 	 *   <li>Calls SelfIssuedIdTokenService.createStsCompatibleToken with the audience DID</li>
 	 * </ol>
 	 *
 	 * <p>Example flow:
 	 * <ul>
-	 *   <li>Input: https://verifier.com:8080/catalog/request</li>
-	 *   <li>Normalized: https://verifier.com:8080</li>
-	 *   <li>DID document URL: https://verifier.com:8080/.well-known/did.json</li>
-	 *   <li>Extract DID: did:web:verifier.com:8080 (from document's "id" field)</li>
-	 *   <li>Generate JWT with audience = did:web:verifier.com:8080</li>
+	 *   <li>Input: https://verifier.com:8080/tenant-a/transfers/request in path mode</li>
+	 *   <li>Normalized origin: https://verifier.com:8080</li>
+	 *   <li>DID document URL: https://verifier.com:8080/tenant-a/did.json</li>
+	 *   <li>Extract the target DID from the document's "id" field</li>
+	 *   <li>Generate JWT with audience = did:web:verifier.com%3A8080:tenant-a</li>
 	 * </ul>
 	 *
 	 * <p>DID documents are cached in memory with configurable TTL (default 5 minutes)
@@ -167,7 +189,7 @@ public class CredentialUtils {
 	 * @throws M2mTokenUnavailableException in {@code KEYCLOAK} mode, when the fallback token could not be obtained
 	 */
 	public String getConnectorCredentials(String targetUrl) {
-		if (vpEnabled && selfIssuedIdTokenService != null && didDocumentConfig != null) {
+		if (isDcpOutboundEnabled()) {
 			try {
 				if (targetUrl == null || targetUrl.isBlank()) {
 					log.warn("No target URL provided for VP JWT generation - falling back to provider credentials");
@@ -180,12 +202,17 @@ public class CredentialUtils {
 					return getConnectorCredentials();
 				}
 
+				String participantContextId = outboundParticipantContextId();
+				ParticipantContext participant = participantContextProvider
+						.findEnabled(participantContextId)
+						.orElseThrow(() -> new IllegalStateException(
+								"No enabled DCP participant is configured for '" + participantContextId + "'"));
 				String[] scopes = parseScopes(vpScope);
 
 				log.debug("Generating VP JWT token for audience DID: {}", audienceDid);
 				String token = selfIssuedIdTokenService.createStsCompatibleToken(
 						audienceDid,
-						didDocumentConfig.getDidDocumentConfig(),
+						participant,
 						scopes
 				);
 
@@ -216,6 +243,26 @@ public class CredentialUtils {
 	}
 
 	/**
+	 * Resolves the DCP participant context ID that an outbound request acts as.
+	 *
+	 * <p>In {@code path} mode each tenant has its own participant context, so the outbound VP JWT is
+	 * issued on behalf of the tenant bound to the current thread via {@link TenantContextHolder}. In
+	 * {@code fixed} mode, and in {@code path} mode when no tenant is bound, the statically configured
+	 * {@code dcp.participant.id} is used; the fixed provider serves no other participant, so a tenant in
+	 * context must not replace it.
+	 *
+	 * @return the participant context ID to use for outbound credential issuance
+	 */
+	private String outboundParticipantContextId() {
+		String tenantId = TenantContextHolder.getTenantId();
+		if (dcpProperties.getParticipant().getResolver() == DcpProperties.ParticipantResolver.PATH
+				&& StringUtils.hasText(tenantId)) {
+			return tenantId;
+		}
+		return dcpProperties.getParticipant().getId();
+	}
+
+	/**
 	 * Parses scopes from configuration string.
 	 *
 	 * @param vpScope Comma-separated scope string
@@ -239,10 +286,14 @@ public class CredentialUtils {
 	/**
 	 * Resolves the DID from a target URL by fetching the DID document.
 	 *
+	 * <p>In path mode, fetches {@code /<participantId>/did.json} for a non-reserved first path segment. When the
+	 * target URL has no participant path, it fetches the remote host's root document; a failed participant lookup
+	 * does not fall back to that root document.
+	 *
 	 * <p>Process:
 	 * <ol>
-	 *   <li>Normalize the URL (e.g., https://example.com:8080/path → https://example.com:8080)</li>
-	 *   <li>Fetch DID document from {baseUrl}/.well-known/did.json</li>
+	 *   <li>Normalize the URL to its origin</li>
+	 *   <li>Choose the DID document URL from the configured participant resolver</li>
 	 *   <li>Extract and return the "id" field from the document</li>
 	 * </ol>
 	 *
@@ -254,8 +305,7 @@ public class CredentialUtils {
 	private String resolveDidFromUrl(String targetUrl) {
 		try {
 			String baseUrl = normalizeUrl(targetUrl);
-			String didDocumentUrl = baseUrl + "/.well-known/did.json";
-
+			String didDocumentUrl = didDocumentUrl(baseUrl, targetUrl);
 			CachedDidDocument cached = didDocumentCache.get(didDocumentUrl);
 			Instant now = Instant.now();
 
@@ -273,12 +323,63 @@ public class CredentialUtils {
 				log.info("Successfully resolved and cached DID from {}: {}", didDocumentUrl, did);
 				return did;
 			}
-			log.warn("DID document fetched but 'id' field is missing or null");
+			log.warn("No DID document could be resolved for target URL {}", targetUrl);
 			return null;
 		} catch (Exception e) {
 			log.error("Failed to resolve DID from URL {}: {}", targetUrl, e.getMessage(), e);
 			return null;
 		}
+	}
+
+	/**
+	 * Builds the remote DID document URL from the target service URL.
+	 *
+	 * @param baseUrl the normalized target origin
+	 * @param targetUrl the full target service URL
+	 * @return the DID document URL
+	 */
+	private String didDocumentUrl(String baseUrl, String targetUrl) {
+		String rootDidDocumentUrl = baseUrl + "/.well-known/did.json";
+		if (dcpProperties.getParticipant().getResolver() != DcpProperties.ParticipantResolver.PATH) {
+			return rootDidDocumentUrl;
+		}
+
+		String participantId = firstPathSegment(targetUrl);
+		if (participantId == null || isReservedParticipantId(participantId)) {
+			return rootDidDocumentUrl;
+		}
+		return baseUrl + "/" + participantId + "/did.json";
+	}
+
+	/**
+	 * Extracts a participant ID from the first non-empty target path segment.
+	 *
+	 * @param targetUrl the full target service URL
+	 * @return the participant ID, or null when the path is empty or reserved
+	 */
+	private String firstPathSegment(String targetUrl) {
+		String path = URI.create(targetUrl).getPath();
+		if (path == null) {
+			return null;
+		}
+		for (String segment : path.split("/")) {
+			if (!segment.isBlank()) {
+				return segment;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Checks whether a path segment collides with a protocol or reserved route.
+	 *
+	 * @param participantId the candidate participant ID
+	 * @return true if the candidate is reserved
+	 */
+	private boolean isReservedParticipantId(String participantId) {
+		Set<String> reservedIds = dcpProperties.getParticipant().getReservedIds();
+		return reservedIds.stream().anyMatch(reservedId -> reservedId.equalsIgnoreCase(participantId))
+				|| dcpProperties.basePaths().stream().anyMatch(basePath -> basePath.equalsIgnoreCase(participantId));
 	}
 
 	/**

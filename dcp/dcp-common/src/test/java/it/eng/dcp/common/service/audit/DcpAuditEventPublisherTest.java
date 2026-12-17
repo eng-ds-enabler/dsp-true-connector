@@ -29,6 +29,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class DcpAuditEventPublisherTest {
 
+    private static final String PARTICIPANT = "tenant-a";
+
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
@@ -55,6 +57,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("publishes event with correct eventType")
         void publishesCorrectEventType() {
             publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.CREDENTIAL_SAVED,
                     "Credential saved",
                     "holder",
@@ -75,6 +78,7 @@ class DcpAuditEventPublisherTest {
         void publishesAllFields() {
             Map<String, Object> details = Map.of("count", 1);
             publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.CREDENTIAL_DELIVERED,
                     "1 credential delivered",
                     "issuer",
@@ -88,6 +92,7 @@ class DcpAuditEventPublisherTest {
             DcpAuditEvent e = eventCaptor.getValue();
 
             assertAll(
+                    () -> assertEquals(PARTICIPANT, e.getParticipantContextId()),
                     () -> assertEquals(DcpAuditEventType.CREDENTIAL_DELIVERED, e.getEventType()),
                     () -> assertEquals("1 credential delivered", e.getDescription()),
                     () -> assertEquals("issuer", e.getSource()),
@@ -104,6 +109,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("publishes event with null optional fields")
         void publishesWithNullOptionalFields() {
             publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed",
                     "verifier",
@@ -118,12 +124,40 @@ class DcpAuditEventPublisherTest {
         }
 
         @Test
+        @DisplayName("an event without a participant context is not published and does not throw")
+        void eventWithoutParticipantIsNotPublished() {
+            assertDoesNotThrow(() -> publisher.publishEvent(
+                    null,
+                    DcpAuditEventType.CREDENTIAL_SAVED,
+                    "Credential saved",
+                    "holder",
+                    null, null, null, null, null));
+
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        @DisplayName("events of different participants keep their own participant")
+        void eventsKeepTheirOwnParticipant() {
+            publisher.publishEvent("tenant-a", DcpAuditEventType.CREDENTIAL_SAVED, "a", "holder",
+                    null, null, null, null, null);
+            publisher.publishEvent("tenant-b", DcpAuditEventType.CREDENTIAL_SAVED, "b", "holder",
+                    null, null, null, null, null);
+
+            verify(applicationEventPublisher, times(2)).publishEvent(eventCaptor.capture());
+            assertEquals(List.of("tenant-a", "tenant-b"), eventCaptor.getAllValues().stream()
+                    .map(DcpAuditEvent::getParticipantContextId)
+                    .toList());
+        }
+
+        @Test
         @DisplayName("does not propagate exception when publisher throws")
         void doesNotPropagatePublisherException() {
             doThrow(new RuntimeException("Bus failure"))
                     .when(applicationEventPublisher).publishEvent(any());
 
             assertDoesNotThrow(() -> publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.KEY_ROTATED,
                     "Key rotated",
                     "issuer",
@@ -134,6 +168,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("publishes exactly once per call")
         void publishedExactlyOnce() {
             publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.PRESENTATION_VERIFIED,
                     "Presentation verified",
                     "verifier",
@@ -147,6 +182,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("KEY_ROTATED event carries correct source and requestId")
         void keyRotatedEvent() {
             publisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.KEY_ROTATED,
                     "Signing key rotated",
                     "holder",
@@ -173,6 +209,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("publishes the exact event instance supplied")
         void publishesExactInstance() {
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.PRESENTATION_INVALID)
                     .source("verifier")
                     .description("Presentation JWT signature mismatch")
@@ -188,6 +225,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("does not propagate exception when publisher throws")
         void doesNotPropagatePublisherException() {
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.CREDENTIAL_REJECTED_BY_ISSUER)
                     .build();
             doThrow(new RuntimeException("Bus failure"))
@@ -218,6 +256,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("convenience method does not invoke ApplicationEventPublisher")
         void convenienceMethodSkipsPublish() {
             disabledPublisher.publishEvent(
+                    PARTICIPANT,
                     DcpAuditEventType.CREDENTIAL_SAVED,
                     "Credential saved",
                     "holder",
@@ -230,6 +269,7 @@ class DcpAuditEventPublisherTest {
         @DisplayName("direct overload does not invoke ApplicationEventPublisher")
         void directOverloadSkipsPublish() {
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.KEY_ROTATED)
                     .source("issuer")
                     .build();
@@ -249,7 +289,7 @@ class DcpAuditEventPublisherTest {
     class EventTypeCoverage {
 
         private void publish(DcpAuditEventType type) {
-            publisher.publishEvent(type, type.toString(), "test", null, null, null, null, null);
+            publisher.publishEvent(PARTICIPANT, type, type.toString(), "test", null, null, null, null, null);
         }
 
         @Test @DisplayName("CREDENTIAL_REQUEST_RECEIVED is publishable")
@@ -341,6 +381,7 @@ class DcpAuditEventPublisherTest {
             DcpAuditEventListener listener = new DcpAuditEventListener(auditEventRepository, mongoTemplate, props);
 
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
                     .source("holder")
                     .build();
@@ -361,6 +402,7 @@ class DcpAuditEventPublisherTest {
             DcpAuditEventListener listener = new DcpAuditEventListener(auditEventRepository, mongoTemplate, props);
 
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.PRESENTATION_VERIFIED)
                     .source("verifier")
                     .build();
@@ -383,6 +425,7 @@ class DcpAuditEventPublisherTest {
                     .when(auditEventRepository).save(any());
 
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId(PARTICIPANT)
                     .eventType(DcpAuditEventType.KEY_ROTATED)
                     .source("issuer")
                     .build();

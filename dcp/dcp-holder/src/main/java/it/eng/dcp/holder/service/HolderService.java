@@ -6,6 +6,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.*;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.service.IssuerTrustService;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
@@ -79,31 +80,33 @@ public class HolderService {
      * ({@code aud} = the Self-Issued ID Token {@code sub}).
      *
      * @param bearerToken The bearer token from Authorization header (without "Bearer " prefix)
+     * @param participant the participant the Verifier's token must be addressed to
      * @return the Verifier DID, the holder DID and the validated access token claims
      * @throws SecurityException if either token is missing or invalid
      */
-    public PresentationQueryAuthorization authorizePresentationQuery(String bearerToken) throws SecurityException {
+    public PresentationQueryAuthorization authorizePresentationQuery(String bearerToken, ParticipantContext participant) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
-            throw presentationQueryRejected("Bearer token is required");
+            throw presentationQueryRejected(participant, "Bearer token is required");
         }
 
         log.debug("Validating the Verifier's Self-Issued ID Token for presentation query");
-        JWTClaimsSet idTokenClaims = tokenService.validateToken(bearerToken);
+        JWTClaimsSet idTokenClaims = tokenService.validateToken(bearerToken, participant);
         String verifierDid = idTokenClaims.getSubject();
 
         String accessToken;
         try {
             accessToken = idTokenClaims.getStringClaim(TOKEN_CLAIM);
         } catch (ParseException e) {
-            throw presentationQueryRejected("Self-Issued ID Token 'token' claim is not a string");
+            throw presentationQueryRejected(participant, "Self-Issued ID Token 'token' claim is not a string");
         }
         if (accessToken == null || accessToken.isBlank()) {
-            throw presentationQueryRejected("Self-Issued ID Token carries no access token in its 'token' claim");
+            throw presentationQueryRejected(participant, "Self-Issued ID Token carries no access token in its 'token' claim");
         }
 
-        JWTClaimsSet accessTokenClaims = tokenService.validateAccessToken(accessToken, verifierDid);
+        JWTClaimsSet accessTokenClaims = tokenService.validateAccessToken(accessToken, verifierDid, participant);
         String holderDid = accessTokenClaims.getSubject();
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.PRESENTATION_QUERY_RECEIVED,
                 "Presentation query received from verifier: " + verifierDid,
                 HOLDER_SOURCE,
@@ -115,11 +118,13 @@ public class HolderService {
     /**
      * Audits a rejected presentation query and creates the exception to throw.
      *
+     * @param participant the participant the query was addressed to
      * @param reason the rejection reason
      * @return the exception to throw
      */
-    private SecurityException presentationQueryRejected(String reason) {
+    private SecurityException presentationQueryRejected(ParticipantContext participant, String reason) {
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                 "Presentation query authorization failed: " + reason,
                 HOLDER_SOURCE,
@@ -129,15 +134,17 @@ public class HolderService {
     }
 
     /**
-     * Check the presentation query rate limit for a caller.
+     * Check the presentation query rate limit for a caller within one participant.
      *
+     * @param participantContextId the participant whose Credential Service is queried
      * @param callerDid The DID of the querying party (the Verifier)
      * @return true if request is allowed, false if rate limit exceeded
      */
-    public boolean checkRateLimit(String callerDid) {
-        boolean allowed = rateLimiter.tryConsume(callerDid);
+    public boolean checkRateLimit(String participantContextId, String callerDid) {
+        boolean allowed = rateLimiter.tryConsume(participantContextId, callerDid);
         if (!allowed) {
-            log.warn("Presentation query rate limit exceeded for caller: {}", callerDid);
+            log.warn("Presentation query rate limit exceeded for participant {} and caller: {}",
+                    participantContextId, callerDid);
         }
         return allowed;
     }
@@ -149,18 +156,21 @@ public class HolderService {
      * token, and only credentials of the holder that owns this Credential Service are returned.
      *
      * @param query The presentation query message containing requested scopes
-     * @param authorization The result of {@link #authorizePresentationQuery(String)}
+     * @param authorization The result of {@link #authorizePresentationQuery(String, ParticipantContext)}
+     * @param participant The participant that owns this Credential Service and signs the presentations
      * @return PresentationResponseMessage with only authorized credentials
      */
     public PresentationResponseMessage createPresentation(PresentationQueryMessage query,
-                                                          PresentationQueryAuthorization authorization) {
+                                                          PresentationQueryAuthorization authorization,
+                                                          ParticipantContext participant) {
         String holderDid = authorization.holderDid();
         log.info("Creating presentation response for verifier {} from holder {}",
                 authorization.verifierDid(), holderDid);
         PresentationResponseMessage response = presentationService.createPresentation(
-                query, holderDid, authorization.accessTokenClaims(), authorization.verifierDid());
+                query, holderDid, authorization.accessTokenClaims(), participant, authorization.verifierDid());
         List<String> scopes = query.getScope() != null ? query.getScope() : List.of();
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.PRESENTATION_CREATED,
                 "Verifiable Presentation created for holder: " + holderDid,
                 HOLDER_SOURCE,
@@ -172,13 +182,18 @@ public class HolderService {
     /**
      * Authorize and validate an issuer's credential delivery request.
      *
+     * <p>Validates the issuer's Self-Issued ID Token and the Holder-issued access token carried in its
+     * {@code token} claim. The nested access token must be addressed to the authenticated issuer DID.
+     *
      * @param bearerToken The bearer token from Authorization header (without "Bearer " prefix)
+     * @param participant the participant the token must be addressed to
      * @return The issuer's DID from the token
-     * @throws SecurityException if token is invalid or missing issuer claim
+     * @throws SecurityException if either token is invalid or missing
      */
-    public String authorizeIssuer(String bearerToken) throws SecurityException {
+    public String authorizeIssuer(String bearerToken, ParticipantContext participant) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Credential delivery authorization failed: bearer token is missing",
                     HOLDER_SOURCE,
@@ -188,12 +203,13 @@ public class HolderService {
         }
 
         log.debug("Validating issuer token for credential delivery");
-        JWTClaimsSet claims = tokenService.validateToken(bearerToken);
+        JWTClaimsSet claims = tokenService.validateToken(bearerToken, participant);
 
         String issuerDid = claims.getIssuer();
         if (issuerDid == null || issuerDid.isBlank()) {
             log.error("Token validation failed: missing issuer claim");
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Credential delivery authorization failed: missing issuer claim",
                     HOLDER_SOURCE,
@@ -202,8 +218,26 @@ public class HolderService {
             throw new SecurityException("Invalid token: missing issuer claim");
         }
 
+        String accessToken;
+        try {
+            accessToken = claims.getStringClaim(TOKEN_CLAIM);
+        } catch (ParseException e) {
+            throw credentialDeliveryRejected(participant, "Self-Issued ID Token 'token' claim is not a string", issuerDid, e);
+        }
+        if (accessToken == null || accessToken.isBlank()) {
+            throw credentialDeliveryRejected(participant, 
+                    "Self-Issued ID Token carries no access token in its 'token' claim", issuerDid, null);
+        }
+
+        try {
+            tokenService.validateAccessToken(accessToken, issuerDid, participant);
+        } catch (SecurityException e) {
+            throw credentialDeliveryRejected(participant, "Holder access token is invalid", issuerDid, e);
+        }
+
         log.info("Authenticated issuer: {}", issuerDid);
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.CREDENTIAL_MESSAGE_RECEIVED,
                 "Credential delivery message received from authenticated issuer: " + issuerDid,
                 HOLDER_SOURCE,
@@ -212,29 +246,42 @@ public class HolderService {
         return issuerDid;
     }
 
+    private SecurityException credentialDeliveryRejected(ParticipantContext participant, String reason, String issuerDid,
+                                                         Exception cause) {
+        auditPublisher.publishEvent(
+                participant.id(),
+                DcpAuditEventType.TOKEN_VALIDATION_FAILED,
+                "Credential delivery authorization failed: " + reason,
+                HOLDER_SOURCE,
+                null, issuerDid, null, null,
+                Map.of("reason", reason));
+        return new SecurityException(reason, cause);
+    }
+
     /**
      * Authorizes a credential offer (DCP v1.0.1 §6.6).
      *
      * <p>The bearer token must be a valid Self-Issued ID Token addressed to this participant (validated by
-     * {@link SelfIssuedIdTokenService#validateToken(String)}). Its {@code sub} must equal the offer's
+     * {@link SelfIssuedIdTokenService#validateToken(String, ParticipantContext)}). Its {@code sub} must equal the offer's
      * {@code issuer}, and that issuer must be trusted for at least one credential type
      * ({@code dcp.trusted-issuers.*}).
      *
      * @param bearerToken the bearer token from the Authorization header (without "Bearer " prefix)
      * @param offerIssuer the {@code issuer} of the received offer
+     * @param participant the participant the token must be addressed to
      * @return the authenticated and trusted issuer DID (the token {@code sub})
      * @throws SecurityException if the token is missing or invalid
      * @throws IllegalArgumentException if the offer has no issuer
      * @throws CredentialOfferForbiddenException if {@code sub} is not the offer issuer or the issuer is not trusted
      */
-    public String authorizeCredentialOffer(String bearerToken, String offerIssuer) {
+    public String authorizeCredentialOffer(String bearerToken, String offerIssuer, ParticipantContext participant) {
         if (bearerToken == null || bearerToken.isBlank()) {
-            publishOfferRejected("bearer token is missing", null);
+            publishOfferRejected(participant, "bearer token is missing", null);
             throw new SecurityException("Bearer token is required");
         }
 
         log.debug("Validating issuer token for credential offer");
-        JWTClaimsSet claims = tokenService.validateToken(bearerToken);
+        JWTClaimsSet claims = tokenService.validateToken(bearerToken, participant);
         String subject = claims.getSubject();
 
         if (offerIssuer == null || offerIssuer.isBlank()) {
@@ -242,12 +289,12 @@ public class HolderService {
         }
         if (!DidUrlConverter.compareDids(subject, offerIssuer)) {
             log.warn("Credential offer rejected: token subject {} is not the offer issuer {}", subject, offerIssuer);
-            publishOfferRejected("token subject does not match the offer issuer", subject);
+            publishOfferRejected(participant, "token subject does not match the offer issuer", subject);
             throw new CredentialOfferForbiddenException("Token subject does not match the offer issuer");
         }
         if (!issuerTrustService.isTrustedIssuer(subject)) {
             log.warn("Credential offer rejected: issuer {} is not trusted", subject);
-            publishOfferRejected("offer issuer is not trusted", subject);
+            publishOfferRejected(participant, "offer issuer is not trusted", subject);
             throw new CredentialOfferForbiddenException("Offer issuer is not trusted");
         }
 
@@ -258,11 +305,13 @@ public class HolderService {
     /**
      * Publishes the audit event of a rejected credential offer.
      *
+     * @param participant the participant the offer was addressed to
      * @param reason the rejection reason, without token content
      * @param issuerDid the authenticated token subject, or {@code null} when not known
      */
-    private void publishOfferRejected(String reason, String issuerDid) {
+    private void publishOfferRejected(ParticipantContext participant, String reason, String issuerDid) {
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                 "Credential offer authorization failed: " + reason,
                 HOLDER_SOURCE,
@@ -275,9 +324,11 @@ public class HolderService {
      *
      * @param msg The credential message containing issued credentials
      * @param issuerDid The authenticated issuer's DID
+     * @param participant The participant receiving the credentials
      * @return CredentialReceptionResult containing saved count and skipped count
      */
-    public CredentialReceptionResult processIssuedCredentials(CredentialMessage msg, String issuerDid) {
+    public CredentialReceptionResult processIssuedCredentials(CredentialMessage msg, String issuerDid,
+                                                              ParticipantContext participant) {
         if (msg.getCredentials() == null || msg.getCredentials().isEmpty()) {
             throw new IllegalArgumentException("ISSUED status requires non-empty credentials array");
         }
@@ -290,13 +341,14 @@ public class HolderService {
         for (CredentialMessage.CredentialContainer c : msg.getCredentials()) {
             try {
                 log.debug("Processing credential: type={}, format={}", c.getCredentialType(), c.getFormat());
-                VerifiableCredential vc = processCredentialContainer(c, issuerDid);
+                VerifiableCredential vc = processCredentialContainer(c, issuerDid, participant.id());
                 if (vc != null) {
                     if (!issuerTrustService.isTrusted(vc.getCredentialType(), vc.getIssuerDid())) {
                         log.warn("============ Rejecting credential of type '{}' — issuer '{}' is not trusted. " +
                                         "Configure dcp.trusted-issuers.{}=<issuerDid> to trust this issuer.",
                                 vc.getCredentialType(), vc.getIssuerDid(), vc.getCredentialType());
                         auditPublisher.publishEvent(
+                                participant.id(),
                                 DcpAuditEventType.CREDENTIAL_UNTRUSTED_ISSUER,
                                 "Credential from untrusted issuer skipped: type=" + vc.getCredentialType()
                                         + ", issuer=" + vc.getIssuerDid(),
@@ -313,6 +365,7 @@ public class HolderService {
                     log.debug("Successfully saved credential: id={}, type={}, holderDid={}",
                             vc.getId(), vc.getCredentialType(), vc.getHolderDid());
                     auditPublisher.publishEvent(
+                            participant.id(),
                             DcpAuditEventType.CREDENTIAL_SAVED,
                             "Credential saved: type=" + vc.getCredentialType()
                                     + ", holder=" + vc.getHolderDid(),
@@ -334,9 +387,10 @@ public class HolderService {
         log.info("Credential processing complete: saved={}, skipped={}", saved.size(), skipped);
 
         // Persist issuance status record
-        persistCredentialStatus(msg, CredentialStatus.ISSUED, saved.size());
+        persistCredentialStatus(msg, CredentialStatus.ISSUED, saved.size(), participant.id());
 
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.CREDENTIALS_PROCESSED,
                 "Credential batch processed: saved=" + saved.size() + ", skipped=" + skipped
                         + ", issuer=" + issuerDid,
@@ -356,17 +410,19 @@ public class HolderService {
      * Process a rejected credential message.
      *
      * @param msg The credential message with rejection
+     * @param participant The participant receiving the rejection
      * @return CredentialReceptionResult with zero saved/skipped
      */
-    public CredentialReceptionResult processRejectedCredentials(CredentialMessage msg) {
+    public CredentialReceptionResult processRejectedCredentials(CredentialMessage msg, ParticipantContext participant) {
         log.info("Received rejected credentials message from issuer {}: reason={}",
                 msg.getIssuerPid(), msg.getRejectionReason());
 
         // Persist rejected status
-        persistCredentialStatus(msg, CredentialStatus.REJECTED, 0);
+        persistCredentialStatus(msg, CredentialStatus.REJECTED, 0, participant.id());
         log.info("Rejected credential status recorded");
 
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.CREDENTIAL_REJECTED_BY_ISSUER,
                 "Credential rejected by issuer: issuerPid=" + msg.getIssuerPid()
                         + (msg.getRejectionReason() != null ? ", reason=" + msg.getRejectionReason() : ", no reason given"),
@@ -383,15 +439,16 @@ public class HolderService {
     /**
      * Process a credential offer message.
      *
-     * <p>Call {@link #authorizeCredentialOffer(String, String)} first. Sparse credential entries are resolved
+     * <p>Call {@link #authorizeCredentialOffer(String, String, ParticipantContext)} first. Sparse credential entries are resolved
      * from the metadata of the offer's issuer, which must be trusted.
      *
      * @param offer The credential offer message
+     * @param participant The participant that received the offer; its identity authenticates the metadata request
      * @return true if offer is accepted
      * @throws IllegalArgumentException if the offer is invalid or its sparse credentials cannot be resolved
      * @throws CredentialOfferForbiddenException if the offer has sparse credentials and its issuer is not trusted
      */
-    public boolean processCredentialOffer(CredentialOfferMessage offer) {
+    public boolean processCredentialOffer(CredentialOfferMessage offer, ParticipantContext participant) {
         // Validate required fields per DCP spec 6.6.1
         if (offer == null || offer.getCredentialObjects() == null || offer.getCredentialObjects().isEmpty()) {
             log.error("Invalid credential offer: offeredCredentials is null or empty");
@@ -418,7 +475,7 @@ public class HolderService {
         if (hasSparseCredentials(offer.getCredentialObjects())) {
             log.info("Detected sparse credentials in offer - resolving from issuer metadata");
             try {
-                resolveInlineCredentials(offer);
+                resolveInlineCredentials(offer, participant);
                 sparseResolved = true;
             } catch (CredentialOfferForbiddenException e) {
                 throw e;
@@ -434,6 +491,7 @@ public class HolderService {
                 .filter(t -> t != null && !t.isBlank())
                 .toList();
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.CREDENTIAL_OFFER_RECEIVED,
                 "Credential offer received from issuer: " + offer.getIssuer(),
                 HOLDER_SOURCE,
@@ -470,10 +528,11 @@ public class HolderService {
      * trusted issuer (DCP v1.0.1 §6.2); no URL is derived from the offer itself.
      *
      * @param offer The credential offer containing sparse credentials
+     * @param participant The participant that received the offer
      * @throws CredentialOfferForbiddenException if the offer issuer is not trusted
      * @throws RuntimeException if metadata cannot be fetched or credentials cannot be resolved
      */
-    private void resolveInlineCredentials(CredentialOfferMessage offer) {
+    private void resolveInlineCredentials(CredentialOfferMessage offer, ParticipantContext participant) {
         String offerIssuer = offer.getIssuer();
         if (!issuerTrustService.isTrustedIssuer(offerIssuer)) {
             throw new CredentialOfferForbiddenException("Offer issuer is not trusted");
@@ -482,7 +541,7 @@ public class HolderService {
         log.debug("Fetching issuer metadata of {} from its advertised IssuerService endpoint", offerIssuer);
         IssuerMetadata metadata;
         try {
-            metadata = issuanceClient.getIssuerMetadataOf(offerIssuer);
+            metadata = issuanceClient.getIssuerMetadataOf(offerIssuer, participant);
         } catch (Exception e) {
             log.error("Failed to fetch issuer metadata of {}: {}", offerIssuer, e.getMessage());
             throw new RuntimeException("Cannot resolve sparse credentials - metadata fetch failed", e);
@@ -531,11 +590,12 @@ public class HolderService {
      *
      * @param container The credential container
      * @param issuerDid The authenticated issuer DID
+     * @param participantContextId The participant receiving the credential
      * @return VerifiableCredential or null if should be skipped
      */
     private VerifiableCredential processCredentialContainer(
             CredentialMessage.CredentialContainer container,
-            String issuerDid) {
+            String issuerDid, String participantContextId) {
 
         Object payload = container.getPayload();
 
@@ -552,7 +612,8 @@ public class HolderService {
             return null;
         }
 
-        VerifiableCredential.Builder cb = VerifiableCredential.Builder.newInstance();
+        VerifiableCredential.Builder cb = VerifiableCredential.Builder.newInstance()
+                .participantContextId(participantContextId);
 
         // Handle JWT format credentials
         if ("jwt".equalsIgnoreCase(format) || "VC1_0_JWT".equalsIgnoreCase(format) ) {
@@ -892,8 +953,10 @@ public class HolderService {
      * @param msg The credential message
      * @param status The credential status
      * @param savedCount The number of saved credentials
+     * @param participantContextId The participant receiving the status
      */
-    private void persistCredentialStatus(CredentialMessage msg, CredentialStatus status, int savedCount) {
+    private void persistCredentialStatus(CredentialMessage msg, CredentialStatus status, int savedCount,
+                                         String participantContextId) {
         try {
             String requestId = msg.getRequestId();
             if (requestId == null || requestId.isBlank()) requestId = msg.getIssuerPid();
@@ -903,6 +966,7 @@ public class HolderService {
                     requestId, status, savedCount);
 
             CredentialStatusRecord.Builder builder = CredentialStatusRecord.Builder.newInstance()
+                    .participantContextId(participantContextId)
                     .requestId(requestId)
                     .issuerPid(msg.getIssuerPid())
                     .holderPid(msg.getHolderPid())

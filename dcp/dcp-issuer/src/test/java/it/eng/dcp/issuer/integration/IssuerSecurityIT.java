@@ -27,10 +27,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Integration tests of the Issuer filter chains ({@code IssuerSecurityConfig}) with administration users configured.
+ * Integration tests of the Issuer filter chains (the default chains of the DCP library) with administration users configured.
  *
  * <p>The administration API ({@code /api/issuer/**}) needs HTTP Basic and {@code DCP_ISSUER_ADMIN};
- * the DCP protocol endpoints, DID documents and health stay reachable without Basic credentials.
+ * the DCP protocol endpoints, DID documents at their configured DID paths, and health stay reachable without
+ * Basic credentials.
  */
 public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
 
@@ -69,7 +70,7 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     void adminEndpoint_unknownUser_returns401() throws Exception {
         mockMvc.perform(post(ROTATE_PATH).with(httpBasic("unknown-user", ADMIN_PASSWORD)))
                 .andExpect(status().isUnauthorized());
-        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any(), any());
+        verify(keyProvider, never()).rotate(any());
     }
 
     @Test
@@ -88,13 +89,13 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(REJECT_BODY))
                 .andExpect(status().isForbidden());
-        verify(keyService, never()).rotateKeyAndUpdateMetadata(any(), any(), any());
+        verify(keyProvider, never()).rotate(any());
     }
 
     @Test
     @DisplayName("Key rotation succeeds for an administrator and creates no session")
     void rotateKey_admin_returns200() throws Exception {
-        when(keyService.rotateKeyAndUpdateMetadata(any(), any(), any())).thenReturn("issuer-rotated");
+        when(keyProvider.rotate(any())).thenReturn("issuer-rotated");
 
         String setCookie = mockMvc.perform(post(ROTATE_PATH).with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD)))
                 .andExpect(status().isOk())
@@ -104,6 +105,7 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
                 .getHeader(HttpHeaders.SET_COOKIE);
 
         assertNull(setCookie);
+        verify(keyProvider).rotate(any());
     }
 
     @Test

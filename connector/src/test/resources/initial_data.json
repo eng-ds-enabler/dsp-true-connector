@@ -112,7 +112,7 @@
       "name": "EngineeringA",
       "realm": "tenant-EngineeringA",
       "description": "Default Engineering tenant",
-      "participantId": "urn:connector:engineering",
+      "participantId": "did:web:localhost%3A8090:engineering-a",
       "callbackAddress": "http://localhost:8080",
       "enabled": true,
       "automaticNegotiation": false,

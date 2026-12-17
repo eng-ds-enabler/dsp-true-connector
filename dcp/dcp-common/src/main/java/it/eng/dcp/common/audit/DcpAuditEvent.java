@@ -1,5 +1,6 @@
 package it.eng.dcp.common.audit;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidationException;
@@ -29,6 +30,7 @@ import java.util.stream.Collectors;
  * <p>Use {@link Builder#newInstance()} to construct instances:
  * <pre>{@code
  * DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+ *         .participantContextId(participant.id())
  *         .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
  *         .description("Credential MembershipCredential saved")
  *         .source("holder")
@@ -50,6 +52,14 @@ public class DcpAuditEvent {
     /** MongoDB document identifier — assigned by the listener before saving. */
     @Id
     private String id;
+
+    /**
+     * Identifier of the participant context the event is attributed to. Required: it is set on the
+     * publishing thread, so an event persisted asynchronously still carries the participant it belongs to.
+     */
+    @JsonIgnore
+    @NotNull
+    private String participantContextId;
 
     /** The type of DCP operation that triggered this event. Must not be {@code null}. */
     @NotNull
@@ -113,6 +123,17 @@ public class DcpAuditEvent {
             return this;
         }
 
+        /**
+         * Sets the identifier of the participant context this event is attributed to.
+         *
+         * @param participantContextId the owning participant context identifier
+         * @return this builder
+         */
+        public Builder participantContextId(String participantContextId) {
+            event.participantContextId = participantContextId;
+            return this;
+        }
+
         public Builder eventType(DcpAuditEventType eventType) {
             event.eventType = eventType;
             return this;
@@ -158,7 +179,7 @@ public class DcpAuditEvent {
          * {@link DcpAuditEvent#timestamp} to the current UTC instant.
          *
          * @return the built {@link DcpAuditEvent}
-         * @throws ValidationException if any constraint is violated
+         * @throws ValidationException if any constraint is violated, including a missing participant context ID
          */
         public DcpAuditEvent build() {
             Set<ConstraintViolation<DcpAuditEvent>> violations =

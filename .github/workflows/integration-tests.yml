@@ -16,8 +16,8 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  CONNECTOR_IMAGE_NAME: engineering-research-and-development/dsp-true-connector
-  DCP_ISSUER_IMAGE_NAME: engineering-research-and-development/dcp-issuer
+  CONNECTOR_IMAGE_NAME: eng-ds-enabler/dsp-true-connector
+  DCP_ISSUER_IMAGE_NAME: eng-ds-enabler/dcp-issuer
   # Per-run image tag. Test jobs pull this tag, so parallel runs on different branches never
   # test each other's images. ":test" (manual TCK run, Terraform) is moved to this run's images
   # by the publish-test-tag job, only after every test job is green.
@@ -135,6 +135,10 @@ jobs:
     needs: [build-connector-image, build-dcp-issuer-image]
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      packages: read
+
     strategy:
       fail-fast: false
       matrix:
@@ -219,6 +223,13 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Start Docker Compose services
         run: docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env up -d

@@ -5,6 +5,7 @@ import it.eng.dcp.common.model.DCPConstants;
 import it.eng.dcp.common.model.PresentationQueryMessage;
 import it.eng.dcp.common.model.PresentationResponseMessage;
 import it.eng.dcp.common.model.ProfileId;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.util.DcpScope;
 import it.eng.dcp.common.util.DidUrlConverter;
 import it.eng.dcp.holder.model.VerifiableCredential;
@@ -69,12 +70,14 @@ public class PresentationService {
      * @param query the presentation query message containing requested scope
      * @param holderDid the DID of the holder that owns this Credential Service
      * @param accessTokenClaims the validated access token claims with authorized scopes
+     * @param participant the participant that owns this Credential Service and signs the presentations
      * @param verifierDid the DID of the verifier querying this credential service
      * @return the presentation response with only authorized credentials of the holder
      */
     public PresentationResponseMessage createPresentation(PresentationQueryMessage query,
                                                            String holderDid,
                                                            JWTClaimsSet accessTokenClaims,
+                                                           ParticipantContext participant,
                                                            String verifierDid) {
         List<String> authorizedScopes = extractScopesFromClaims(accessTokenClaims);
         List<String> requestedScopes = query.getScope();
@@ -86,8 +89,8 @@ public class PresentationService {
         log.info("Scope enforcement - requested: {}, authorized: {}, effective: {}",
                 requestedScopes, authorizedScopes, effectiveScopes);
 
-        List<VerifiableCredential> fetched = fetchCredentialsByScopes(holderDid, effectiveScopes);
-        return buildPresentationResponse(fetched, verifierDid);
+        List<VerifiableCredential> fetched = fetchCredentialsByScopes(participant.id(), holderDid, effectiveScopes);
+        return buildPresentationResponse(fetched, participant, verifierDid);
     }
 
     /**
@@ -96,12 +99,14 @@ public class PresentationService {
      * @param query the presentation query message
      * @param holderDid the holder DID
      * @param accessTokenClaims the validated access token claims
+     * @param participant the participant that owns this Credential Service and signs the presentations
      * @return the presentation response
      */
     public PresentationResponseMessage createPresentation(PresentationQueryMessage query,
                                                            String holderDid,
-                                                           JWTClaimsSet accessTokenClaims) {
-        return createPresentation(query, holderDid, accessTokenClaims, null);
+                                                           JWTClaimsSet accessTokenClaims,
+                                                           ParticipantContext participant) {
+        return createPresentation(query, holderDid, accessTokenClaims, participant, null);
     }
 
     /**
@@ -207,11 +212,13 @@ public class PresentationService {
      * executes both queries if needed, and combines the results. Every query is constrained to
      * {@code holderDid}, so an ID scope cannot reach another holder's credential.
      *
+     * @param participantContextId The participant that owns the credentials
      * @param holderDid The DID of the holder whose credentials may be returned
      * @param scopes The effective scopes to query
      * @return Combined list of credentials matching the scopes
      */
-    private List<VerifiableCredential> fetchCredentialsByScopes(String holderDid, List<String> scopes) {
+    private List<VerifiableCredential> fetchCredentialsByScopes(String participantContextId, String holderDid,
+                                                                 List<String> scopes) {
         if (scopes == null || scopes.isEmpty() || holderDid == null || holderDid.isBlank()) {
             return List.of();
         }
@@ -236,13 +243,15 @@ public class PresentationService {
         // Query by types if present
         if (!credentialTypes.isEmpty()) {
             log.debug("Querying credentials by types: {}", credentialTypes);
-            results.addAll(credentialRepository.findByHolderDidInAndCredentialTypeIn(holderDids, credentialTypes));
+            results.addAll(credentialRepository.findByParticipantContextIdAndHolderDidInAndCredentialTypeIn(
+                    participantContextId, holderDids, credentialTypes));
         }
 
         // Query by IDs if present
         if (!credentialIds.isEmpty()) {
             log.debug("Querying credentials by IDs: {}", credentialIds);
-            results.addAll(credentialRepository.findByHolderDidInAndIdIn(holderDids, credentialIds));
+            results.addAll(credentialRepository.findByParticipantContextIdAndHolderDidInAndIdIn(
+                    participantContextId, holderDids, credentialIds));
         }
 
         return results;
@@ -293,7 +302,7 @@ public class PresentationService {
      *
      * @param scopes The scopes to parse (may be null)
      * @return List of credential types or IDs, or null if input is null
-     * @deprecated Use {@link #fetchCredentialsByScopes(List)} which properly handles type vs id aliases
+     * @deprecated Use {@link #fetchCredentialsByScopes(String, String, List)} which handles type vs id aliases
      */
     @Deprecated
     private List<String> parseScopesToCredentialTypes(List<String> scopes) {
@@ -414,10 +423,12 @@ public class PresentationService {
      * Groups credentials by profile and signs each group.
      *
      * @param fetched The credentials to include in presentations
+     * @param participant The participant whose key signs the presentations
      * @param verifierDid The DID of the verifier receiving the presentations
      * @return The presentation response message
      */
     private PresentationResponseMessage buildPresentationResponse(List<VerifiableCredential> fetched,
+                                                                  ParticipantContext participant,
                                                                   String verifierDid) {
 
         // Group by profileId (null profile grouped under default VC20_BSSL_JWT)
@@ -463,9 +474,7 @@ public class PresentationService {
 
             // All official DCP profiles use JWT format
             String format = profile.getFormat();
-            Object signed = verifierDid == null
-                    ? vpSigner.sign(vp, format)
-                    : vpSigner.sign(vp, format, verifierDid);
+            Object signed = vpSigner.sign(vp, format, participant, verifierDid);
             signedPresentations.add(signed);
         }
 

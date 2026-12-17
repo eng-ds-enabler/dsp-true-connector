@@ -1,11 +1,17 @@
 package it.eng.tools.util;
 
-import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
+import com.sun.net.httpserver.HttpServer;
+import it.eng.dcp.common.config.DcpProperties;
+import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.participant.ParticipantContextProvider;
+import it.eng.dcp.common.participant.ParticipantState;
+import it.eng.dcp.common.participant.SigningKeyReference;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.auth.M2mTokenCache;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.keycloak.KeycloakAuthenticationService;
+import it.eng.tools.service.TenantContextHolder;
 import okhttp3.OkHttpClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,10 +21,17 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.net.InetSocketAddress;
 import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,19 +69,255 @@ class CredentialUtilsTest {
     @Mock
     private SelfIssuedIdTokenService selfIssuedIdTokenService;
     @Mock
-    private BaseDidDocumentConfiguration didDocumentConfig;
+    private ParticipantContextProvider participantContextProvider;
 
     private CredentialUtils credentialUtils;
     private Method normalizeUrlMethod;
+    private DcpProperties dcpProperties;
 
     @BeforeEach
     void setUp() throws Exception {
-        credentialUtils = new CredentialUtils(new OkHttpClient(), selfIssuedIdTokenService, didDocumentConfig,
+        dcpProperties = new DcpProperties();
+        credentialUtils = new CredentialUtils(new OkHttpClient(), selfIssuedIdTokenService,
+                participantContextProvider, dcpProperties,
                 m2mTokenCache, connectorCredentialProviderObjectProvider, keycloakServiceObjectProvider);
 
         // Get access to the private normalizeUrl method using reflection
         normalizeUrlMethod = CredentialUtils.class.getDeclaredMethod("normalizeUrl", String.class);
         normalizeUrlMethod.setAccessible(true);
+    }
+
+    @Test
+    @DisplayName("path mode resolves the remote DID document below the participant route")
+    void pathModeResolvesParticipantDidDocumentFromTargetUrl() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+
+        AtomicReference<String> resolvedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/engineering-b/did.json", exchange -> {
+            resolvedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d:engineering-b"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/engineering-b/did.json", resolvedPath.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("fixed mode resolves the remote root DID document regardless of target path")
+    void fixedModeResolvesRootDidDocumentForTargetWithPath() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.FIXED);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("fixed mode issues the VP JWT for the configured participant even when a tenant is in context")
+    void fixedModeIgnoresTenantContextForOutboundParticipant() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.FIXED);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            TenantContextHolder.setTenantId("engineering-a");
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            verify(participantContextProvider).findEnabled("default");
+            verify(participantContextProvider, never()).findEnabled("engineering-a");
+        } finally {
+            TenantContextHolder.clear();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode issues the VP JWT on behalf of the calling tenant, not the static default participant")
+    void pathModeResolvesParticipantFromCurrentTenantContext() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext tenantParticipant = new ParticipantContext("engineering-a", "did:web:connector-a%3A8080:engineering-a",
+                new SigningKeyReference("keys.p12", "connector-a"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("engineering-a")).thenReturn(Optional.of(tenantParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(tenantParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("tenant-signed-token");
+
+        AtomicReference<String> resolvedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/engineering-b/did.json", exchange -> {
+            resolvedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d:engineering-b"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            TenantContextHolder.setTenantId("engineering-a");
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer tenant-signed-token", authorization);
+            verify(participantContextProvider).findEnabled("engineering-a");
+            verify(participantContextProvider, never()).findEnabled("default");
+        } finally {
+            TenantContextHolder.clear();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode does not use a host DID when a participant DID cannot be resolved")
+    void pathModeDoesNotFallBackToHostDidForParticipantTarget() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        when(connectorCredentialProviderObjectProvider.getIfAvailable()).thenReturn(connectorCredentialProvider);
+        when(m2mTokenCache.getOrFetch(ArgumentMatchers.eq("connector-m2m"), ArgumentMatchers.any()))
+                .thenReturn("provider-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            if ("/engineering-b/did.json".equals(requestedPath.get())) {
+                exchange.sendResponseHeaders(404, -1);
+            } else {
+                byte[] body = """
+                        {"id":"did:web:127.0.0.1%%3A%d"}
+                        """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/engineering-b/transfers/request"
+                    .formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer provider-token", authorization);
+            assertEquals("/engineering-b/did.json", requestedPath.get());
+            verifyNoInteractions(selfIssuedIdTokenService);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    @DisplayName("path mode resolves a remote host-only DID from its root document")
+    void pathModeResolvesRemoteHostOnlyDid() throws Exception {
+        dcpProperties.getParticipant().setResolver(DcpProperties.ParticipantResolver.PATH);
+        ReflectionTestUtils.setField(credentialUtils, "vpEnabled", true);
+        ParticipantContext localParticipant = new ParticipantContext("default", "did:web:connector.example",
+                new SigningKeyReference("keys.p12", "connector"), List.of(), Map.of(), null,
+                ParticipantState.ENABLED);
+        when(participantContextProvider.findEnabled("default")).thenReturn(Optional.of(localParticipant));
+        when(selfIssuedIdTokenService.createStsCompatibleToken(anyString(), eq(localParticipant),
+                ArgumentMatchers.any(String[].class))).thenReturn("signed-token");
+        AtomicReference<String> requestedPath = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestedPath.set(exchange.getRequestURI().getPath());
+            byte[] body = """
+                    {"id":"did:web:127.0.0.1%%3A%d"}
+                    """.formatted(server.getAddress().getPort()).getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String targetUrl = "http://127.0.0.1:%d/transfers/request".formatted(server.getAddress().getPort());
+
+            String authorization = credentialUtils.getConnectorCredentials(targetUrl);
+
+            assertEquals("Bearer signed-token", authorization);
+            assertEquals("/.well-known/did.json", requestedPath.get());
+            verify(selfIssuedIdTokenService).createStsCompatibleToken(
+                    "did:web:127.0.0.1%3A" + server.getAddress().getPort(), localParticipant, new String[0]);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

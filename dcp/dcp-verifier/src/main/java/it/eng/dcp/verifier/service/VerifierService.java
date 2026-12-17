@@ -9,7 +9,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
-import it.eng.dcp.common.config.DidDocumentConfig;
+import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.model.PresentationQueryMessage;
@@ -82,7 +82,6 @@ public class VerifierService {
     private final HttpDidResolverService didResolverService;
     private final SimpleOkHttpRestClient httpClient;
     private final ObjectMapper objectMapper;
-    private final DidDocumentConfig didConfig;
     private final IssuerTrustService issuerTrustService;
     private final DcpAuditEventPublisher auditPublisher;
 
@@ -99,7 +98,6 @@ public class VerifierService {
      * @param didResolverService Service for resolving DIDs to DID documents
      * @param httpClient HTTP client for making REST calls
      * @param objectMapper JSON mapper for request/response serialization
-     * @param didConfig The verifier configuration (explicitly qualified)
      * @param issuerTrustService Service for checking whether a credential issuer is trusted
      * @param auditPublisher Publisher for DCP audit events
      */
@@ -109,18 +107,16 @@ public class VerifierService {
             HttpDidResolverService didResolverService,
             SimpleOkHttpRestClient httpClient,
             ObjectMapper objectMapper,
-            DidDocumentConfig didConfig,
             IssuerTrustService issuerTrustService,
             DcpAuditEventPublisher auditPublisher) {
         this.tokenService = tokenService;
         this.didResolverService = didResolverService;
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
-        this.didConfig = didConfig;
         this.issuerTrustService = issuerTrustService;
         this.auditPublisher = auditPublisher;
 
-        log.info("VerifierService initialized with verifier DID: {}", didConfig.getDid());
+        log.info("VerifierService initialized");
     }
 
 
@@ -135,12 +131,14 @@ public class VerifierService {
      * </ul>
      *
      * @param bearerToken The self-issued ID token from Authorization header (without "Bearer " prefix)
+     * @param participant The verifier participant the token must be addressed to
      * @return The validated {@code sub} DID and the access token extracted from the "token" claim
      * @throws SecurityException if token is invalid, has no {@code sub}, or "token" claim is missing
      */
-    private ValidatedSelfIssuedToken validateAndExtractAccessToken(String bearerToken) throws SecurityException {
+    private ValidatedSelfIssuedToken validateAndExtractAccessToken(String bearerToken, ParticipantContext participant) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token validation failed: bearer token is missing",
                     VERIFIER_SOURCE,
@@ -149,16 +147,17 @@ public class VerifierService {
             throw new SecurityException("Bearer token is required");
         }
 
-        log.debug("STEP 3: Validating self-issued ID token for verifier DID: {}", didConfig.getDid());
+        log.debug("STEP 3: Validating self-issued ID token for verifier DID: {}", participant.did());
 
         // Validate the self-issued ID token
         // This checks: iss==sub, aud==verifier DID, signature, expiry
-        JWTClaimsSet claims = tokenService.validateToken(bearerToken);
+        JWTClaimsSet claims = tokenService.validateToken(bearerToken, participant);
 
         // The presenting party is the validated sub; never a DID taken from the unverified access token
         String subjectDid = claims.getSubject();
         if (subjectDid == null || subjectDid.isBlank()) {
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token validation failed: sub claim is missing",
                     VERIFIER_SOURCE,
@@ -174,6 +173,7 @@ public class VerifierService {
         } catch (java.text.ParseException e) {
             log.error("Failed to parse 'token' claim from self-issued ID token", e);
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Failed to parse 'token' claim from self-issued ID token",
                     VERIFIER_SOURCE,
@@ -185,6 +185,7 @@ public class VerifierService {
         if (accessToken == null || accessToken.isBlank()) {
             log.error("Self-issued ID token missing 'token' claim");
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Self-issued ID token missing 'token' claim",
                     VERIFIER_SOURCE,
@@ -195,6 +196,7 @@ public class VerifierService {
 
         log.debug("Successfully extracted access token from self-issued ID token");
         auditPublisher.publishEvent(
+                participant.id(),
                 DcpAuditEventType.SELF_ISSUED_TOKEN_VALIDATED,
                 "Self-issued ID token validated, access token extracted",
                 VERIFIER_SOURCE,
@@ -284,6 +286,7 @@ public class VerifierService {
      * @param holderDid The holder's DID, the audience of the Verifier's Self-Issued ID Token
      * @param accessToken The access token (from "token" claim of the holder's self-issued ID token)
      * @param presentationQueryMessage The query message with scopes
+     * @param participant The verifier participant that signs the Self-Issued ID Token
      * @return The presentation response from holder
      * @throws IOException if HTTP request fails
      * @throws SecurityException if access token is rejected by holder
@@ -292,13 +295,14 @@ public class VerifierService {
             String credentialServiceUrl,
             String holderDid,
             String accessToken,
-            PresentationQueryMessage presentationQueryMessage) throws IOException, SecurityException {
+            PresentationQueryMessage presentationQueryMessage,
+            ParticipantContext participant) throws IOException, SecurityException {
 
         String queryUrl = credentialServiceUrl + PRESENTATIONS_QUERY_PATH;
         log.debug("STEP 4: Querying holder credential service: {}", queryUrl);
 
         // The Verifier's own Self-Issued ID Token, bound to the holder, carrying the access token
-        String verifierIdToken = tokenService.createAndSignToken(holderDid, accessToken, didConfig);
+        String verifierIdToken = tokenService.createAndSignToken(holderDid, accessToken, participant);
 
         Map<String, String> headers = new HashMap<>();
         headers.put("Authorization", "Bearer " + verifierIdToken);
@@ -810,16 +814,17 @@ public class VerifierService {
      * </pre>
      *
      * @param selfIssuedIdToken The JWT from Authorization header (without "Bearer " prefix)
+     * @param participant The verifier participant the token must be addressed to
      * @return PresentationFlowResult containing all flow data and the presentation response
      * @throws SecurityException if validation fails (HTTP 403 semantics)
      * @throws IOException if network/HTTP errors occur
      */
     public PresentationFlowResult validateAndQueryHolderPresentations(
-            String selfIssuedIdToken) throws SecurityException, IOException {
+            String selfIssuedIdToken, ParticipantContext participant) throws SecurityException, IOException {
 
         log.info("═══════════════════════════════════════════════════════════");
         log.info("MAIN FLOW: Starting complete DCP presentation authentication");
-        log.info("Verifier DID: {}", didConfig.getDid());
+        log.info("Verifier DID: {}", participant.did());
         log.info("═══════════════════════════════════════════════════════════");
 
         // ═════════════════════════════════════════════════════════════
@@ -829,7 +834,7 @@ public class VerifierService {
         String holderDid;
         try {
             log.info("STEP 3a: Validating self-issued ID token...");
-            ValidatedSelfIssuedToken validatedToken = validateAndExtractAccessToken(selfIssuedIdToken);
+            ValidatedSelfIssuedToken validatedToken = validateAndExtractAccessToken(selfIssuedIdToken, participant);
             accessToken = validatedToken.accessToken();
             holderDid = validatedToken.subjectDid();
             log.info("STEP 3a: ✓ Self-issued ID token valid, access token extracted");
@@ -873,6 +878,7 @@ public class VerifierService {
         } catch (SecurityException e) {
             log.error("STEP 3b FAILED: Access token is not bound to the presenting party - {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Access token rejected: " + e.getMessage(),
                     VERIFIER_SOURCE,
@@ -882,6 +888,7 @@ public class VerifierService {
         } catch (Exception e) {
             log.error("STEP 3b FAILED: Failed to parse access token - {}", e.getMessage());
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Access token rejected: cannot parse access token",
                     VERIFIER_SOURCE,
@@ -920,6 +927,7 @@ public class VerifierService {
 
             // Publish audit event: presentation query dispatched
             auditPublisher.publishEvent(
+                    participant.id(),
                     DcpAuditEventType.PRESENTATION_QUERY_SENT,
                     "Presentation query dispatched to holder credential service",
                     VERIFIER_SOURCE,
@@ -931,7 +939,8 @@ public class VerifierService {
                 credentialServiceUrl,
                 holderDid,
                 accessToken,
-                queryMessage
+                queryMessage,
+                participant
             );
 
             if (presentationResponse == null) {
@@ -953,7 +962,7 @@ public class VerifierService {
             try {
                 log.info("STEP 5: Validating presentation JWTs and embedded credentials...");
                 validatedPresentations = validatePresentationResponse(
-                        presentationResponse, holderDid, didConfig.getDid());
+                        presentationResponse, holderDid, participant.did());
                 log.info("STEP 5: ✓ Validated {} presentation(s) with credentials", validatedPresentations.size());
 
                 // Log summary of validated credentials
@@ -970,6 +979,7 @@ public class VerifierService {
                         .distinct()
                         .toList();
                 auditPublisher.publishEvent(
+                        participant.id(),
                         DcpAuditEventType.PRESENTATION_VERIFIED,
                         "Presentation validated: " + validatedPresentations.size() + " presentation(s) verified",
                         VERIFIER_SOURCE,
@@ -979,6 +989,7 @@ public class VerifierService {
             } catch (SecurityException e) {
                 log.error("STEP 5 FAILED: Presentation validation failed - {}", e.getMessage());
                 auditPublisher.publishEvent(
+                        participant.id(),
                         DcpAuditEventType.PRESENTATION_INVALID,
                         "Presentation validation failed: " + e.getMessage(),
                         VERIFIER_SOURCE,

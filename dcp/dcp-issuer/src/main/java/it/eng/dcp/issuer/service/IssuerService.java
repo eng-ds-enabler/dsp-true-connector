@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
+import java.text.ParseException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,16 +32,19 @@ public class IssuerService {
     private static final String ISSUER_SOURCE = "issuer";
 
     private final SelfIssuedIdTokenService tokenService;
+    private final IssuerIdentity issuerIdentity;
     private final CredentialRequestRepository requestRepository;
     private final CredentialMetadataService credentialMetadataService;
     private final DcpAuditEventPublisher auditPublisher;
 
     @Autowired
     public IssuerService(@Qualifier("selfIssuedIdTokenService") SelfIssuedIdTokenService tokenService,
+                        IssuerIdentity issuerIdentity,
                         CredentialRequestRepository requestRepository,
                         CredentialMetadataService credentialMetadataService,
                         DcpAuditEventPublisher auditPublisher) {
         this.tokenService = tokenService;
+        this.issuerIdentity = issuerIdentity;
         this.requestRepository = requestRepository;
         this.credentialMetadataService = credentialMetadataService;
         this.auditPublisher = auditPublisher;
@@ -57,6 +61,7 @@ public class IssuerService {
     public JWTClaimsSet authorizeRequest(String bearerToken, String holderPid) throws SecurityException {
         if (bearerToken == null || bearerToken.isBlank()) {
             auditPublisher.publishEvent(
+                    issuerIdentity.participantContextId(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Credential request authorization failed: bearer token is missing",
                     ISSUER_SOURCE,
@@ -65,7 +70,7 @@ public class IssuerService {
             throw new SecurityException("Bearer token is required");
         }
 
-        return tokenService.validateToken(bearerToken);
+        return tokenService.validateToken(bearerToken, issuerIdentity.participant());
 
 //        // If holderPid is provided, validate that it matches the token subject
         //Not sure that this is requirement at all according to DCP protocol
@@ -83,30 +88,41 @@ public class IssuerService {
      * Validates that all requested credentials are supported by the issuer.
      *
      * @param msg     The CredentialRequestMessage
-     * @param holderDid The DID of the holder making the request
+     * @param claims The validated claims from the holder's access token
      * @return The persisted CredentialRequest
      * @throws IllegalArgumentException if any requested credential type is not supported
      */
-    public CredentialRequest createCredentialRequest(CredentialRequestMessage msg, String holderDid) {
+    public CredentialRequest createCredentialRequest(CredentialRequestMessage msg, JWTClaimsSet claims) {
         // Validate that all requested credentials are supported
         validateRequestedCredentials(msg);
 
+        String holderDid = claims.getSubject();
+        String clientAccessToken;
+        try {
+            clientAccessToken = claims.getStringClaim("token");
+        } catch (ParseException e) {
+            throw new SecurityException("The token claim must be a string", e);
+        }
+
         CredentialRequest req = CredentialRequest.Builder.newInstance()
+                .participantContextId(issuerIdentity.participant().id())
                 .issuerPid("req-" + UUID.randomUUID())
                 .holderPid(msg.getHolderPid())
                 .holderDid(holderDid)
+                .clientAccessToken(clientAccessToken)
                 .credentialIds(msg.getCredentials().stream()
                         .map(CredentialRequestMessage.CredentialReference::getId)
                         .toList())
                 .status(CredentialStatus.RECEIVED)
                 .createdAt(Instant.now())
                 .build();
-        CredentialRequest saved = requestRepository.save(req);
+        CredentialRequest saved = requestRepository.saveForParticipant(req.getParticipantContextId(), req);
 
         List<String> credentialIds = msg.getCredentials().stream()
                 .map(CredentialRequestMessage.CredentialReference::getId)
                 .toList();
         auditPublisher.publishEvent(
+                saved.getParticipantContextId(),
                 DcpAuditEventType.CREDENTIAL_REQUEST_RECEIVED,
                 "Credential request received from holder: " + holderDid,
                 ISSUER_SOURCE,
@@ -169,7 +185,7 @@ public class IssuerService {
         if (requestId == null || requestId.isBlank() || requesterDid == null || requesterDid.isBlank()) {
             return Optional.empty();
         }
-        return requestRepository.findByIssuerPid(requestId)
+        return requestRepository.findByParticipantContextIdAndIssuerPid(issuerIdentity.participant().id(), requestId)
                 .filter(request -> requesterDid.equals(request.getHolderDid()));
     }
 

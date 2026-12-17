@@ -7,8 +7,8 @@ The DSP True Connector supports multiple authentication and security mechanisms:
 1. **TLS/SSL** - Transport layer security for encrypted communication
 2. **Keycloak OAuth2/OIDC** - Token-based authentication for production use (`KEYCLOAK` mode)
 3. **Internal Authentication** - Username/password backed by MongoDB, with self-issued JWTs (`INTERNAL` mode)
-4. **Disabled** - All endpoints open, for local development only (`DISABLED` mode)
-5. **DCP** - Decentralized Claims Protocol for protocol endpoints (stub, future integration)
+4. **Disabled** - Matched endpoints open; unmatched paths are denied (`DISABLED` mode, local development only)
+5. **DCP** - Self-Issued ID Token authentication for DCP protocol endpoints and optionally for DSP endpoints
 6. **OCSP** - Certificate validation and revocation checking
 
 How people sign in depends on the mode. In `KEYCLOAK` mode the UI signs in to Keycloak directly
@@ -17,12 +17,12 @@ How people sign in depends on the mode. In `KEYCLOAK` mode the UI signs in to Ke
 [Internal Login Contract](#internal-login-contract-apiv1auth) and
 [Keycloak Authentication Mode](#keycloak-authentication-mode-keycloak) below.
 
-Endpoint security is being reorganised into URL zones (internal, admin / UI, DSP protocol, DCP
-protocol, public, and a deny-by-default rest), each with its own filter chain, token type and
-verifier. The decision, the token acceptance rules, the disabled-mode properties and the inventory of
-the paths the default chain serves today are in
-[D-ARC-008](decisions/architecture/D-ARC-008-endpoint-zone-security.md). The sections below describe
-the current chains.
+Endpoint security is organized into ordered URL zones: internal, public, admin / UI, DSP protocol,
+DCP protocol, and a deny-by-default rest. Each protected zone has its own token type and verifier.
+The host connector composes these chains from DCP endpoint groups and authentication supplied by
+`dcp-common`; the DCP library's standalone default chains back off when a host defines its own
+`SecurityFilterChain`. The design and path inventory are recorded in
+[D-ARC-008](decisions/architecture/D-ARC-008-endpoint-zone-security.md).
 
 ---
 
@@ -90,32 +90,42 @@ connector, Keycloak or the S3 storage uses a public certificate.
 
 ## Authentication Modes
 
-The connector uses a single unified security configuration (`ConnectorSecurityConfig`) with four
-ordered Spring Security filter chains: one for the internal loopback zone, one for admin endpoints,
-one for protocol endpoints, and one default chain. Authentication behaviour is controlled by two
-properties:
+The connector uses `ConnectorSecurityConfig` to compose six ordered Spring Security filter chains.
+`application.auth.provider` selects the admin and DSP authentication modes; DCP protocol endpoints
+perform their own DCP token validation. The separate `application.auth.dcp.enabled` switch selects
+DCP authentication only for the DSP protocol zone.
 
 ```properties
 # Primary authentication provider: KEYCLOAK | INTERNAL | DISABLED
 application.auth.provider=KEYCLOAK
 
-# Optional: route protocol endpoints through DCP instead of the provider above.
+# Optional: route DSP protocol endpoints through DCP instead of the provider above.
 # Cannot be combined with provider=DISABLED.
 # application.auth.dcp.enabled=false
 ```
 
 ### Authentication Matrix
 
-| `auth.provider` | `dcp.enabled` | `/api/**` `/actuator/**` | Protocol endpoints¹ |
-|-----------------|---------------|--------------------------|----------------------|
-| `KEYCLOAK`      | `false`       | Keycloak-issued JWT (UI signs in to Keycloak directly) → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`; `ROLE_SUPER_ADMIN` required for `/tenants/**`, most `/users/**`, `/properties/**`; no own-account PUT endpoints (profile and password are managed in Keycloak) | Keycloak JWT → `ROLE_CONNECTOR` |
-| `KEYCLOAK`      | `true`        | Keycloak-issued JWT (UI signs in to Keycloak directly) → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`; `ROLE_SUPER_ADMIN` required for `/tenants/**`, most `/users/**`, `/properties/**`; no own-account PUT endpoints (profile and password are managed in Keycloak) | DCP → `ROLE_CONNECTOR` |
-| `INTERNAL`      | `false`       | Self-issued JWT (obtained via `/api/v1/auth/login`) → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`; `ROLE_SUPER_ADMIN` required for `/tenants/**`, most `/users/**`, `/properties/**`; `ROLE_ADMIN` may call `/users/me` and own-account PUT endpoints | Self-issued JWT → `ROLE_CONNECTOR` |
-| `INTERNAL`      | `true`        | Self-issued JWT (obtained via `/api/v1/auth/login`) → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`; `ROLE_SUPER_ADMIN` required for `/tenants/**`, most `/users/**`, `/properties/**`; `ROLE_ADMIN` may call `/users/me` and own-account PUT endpoints | DCP → `ROLE_CONNECTOR` |
-| `DISABLED`      | `false`       | `permitAll()` — all management endpoints open, not for production | `permitAll()` |
-| `DISABLED`      | `true`        | ❌ startup error | ❌ startup error |
+| `auth.provider` | `dcp.enabled` | Admin / UI (`/api/**`) | DSP protocol | DCP protocol | Unmatched |
+|-----------------|---------------|------------------------|--------------|--------------|-----------|
+| `KEYCLOAK` | `false` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Platform token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `KEYCLOAK` | `true` | Tenant and `connector-admin` UI tokens; `ROLE_SUPER_ADMIN` required on tenant, most user and properties routes | Self-Issued ID Token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `INTERNAL` | `false` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Protocol JWT → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `INTERNAL` | `true` | UI JWT → `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` | Self-Issued ID Token → `ROLE_CONNECTOR` | DCP endpoint token validation | Denied |
+| `DISABLED` | `false` | `permitAll()` | `permitAll()` | DCP endpoint token validation | Denied |
+| `DISABLED` | `true` | ❌ startup error | ❌ startup error | ❌ startup error | — |
 
-¹ Protocol endpoints: `/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**`
+DSP protocol endpoints: `/{tenantId}/connector/**`, `/{tenantId}/catalog/**`,
+`/{tenantId}/negotiations/**`, `/{tenantId}/transfers/**`, `/{tenantId}/consumer/**` and the
+unprefixed TCK forms. DCP protocol endpoints use the configured `dcp.base-path.dcp` and
+`dcp.base-path.issuer`, with and without a participant prefix. A token of the wrong type on a
+protected zone gets 401; a correctly authenticated UI token without a route role gets 403.
+
+On `/api/**`, `ROLE_SUPER_ADMIN` is required for tenant administration, most user administration,
+and properties. In `KEYCLOAK` mode profile and password changes are managed in Keycloak. In
+`INTERNAL` mode `ROLE_ADMIN` may read `/api/v1/users/me` and update their own profile and password.
+The public health, discovery, DID, status-list, artifact, error and enabled OpenAPI paths are
+available without authentication in every provider mode; paths outside the named zones are denied.
 
 > **Note:** `provider=DISABLED` combined with `dcp.enabled=true` is explicitly rejected at startup
 > with an `IllegalStateException`.
@@ -124,10 +134,23 @@ application.auth.provider=KEYCLOAK
 
 | Order | Matcher | Authentication | Role |
 |-------|---------|----------------|------|
-| 0 | `/internal/**` | Internal-call token signed with an in-memory key, loopback peer only; same in `INTERNAL` and `KEYCLOAK` mode; `permitAll()` in `DISABLED` mode (see [Internal Call Zone](#internal-call-zone-internal)) | `ROLE_INTERNAL` |
-| 1 | `/api/**`, `/actuator/**`, `/env` | The configured provider, never DCP. In `KEYCLOAK` mode: tenant, `connector-admin` and `platform` issuers, each with its own rules (see [Trust scope per chain](#trust-scope-per-chain)) | `ROLE_ADMIN` or `ROLE_SUPER_ADMIN` |
-| 2 | `/connector/**`, `/catalog/**`, `/negotiations/**`, `/transfers/**` | DCP when `dcp.enabled=true`, otherwise the configured provider. In `KEYCLOAK` mode: `platform` issuer only (see [Protocol Trust](#protocol-trust-in-keycloak-mode)) | `ROLE_CONNECTOR` |
-| 3 | everything else | `permitAll()` | none |
+| 0 | `/internal/**` | In-memory internal-call token and loopback peer; `permitAll()` in `DISABLED` mode | `ROLE_INTERNAL` |
+| 1 | Explicit public allow-list: health, DCP DID documents/status lists, `/.well-known/dspace-version`, `/public/tenant`, `/artifacts/*`, `/error`, and enabled OpenAPI paths | None | `permitAll` |
+| 2 | `/api/**`, `/actuator/**`, `/env` | Configured UI provider. KEYCLOAK trusts tenant and `connector-admin` issuers only; platform tokens get 401 | `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`; DCP admin authorities map to these roles |
+| 3 | DSP protocol routes (tenant-prefixed and unprefixed TCK forms) | Platform / INTERNAL protocol token unless `application.auth.dcp.enabled=true`, then DCP | `ROLE_CONNECTOR` |
+| 4 | `/<dcpBase>/**`, `/<issuerBase>/**`, `/*/<dcpBase>/**`, `/*/<issuerBase>/**` except public paths | DCP Self-Issued ID Token; always DCP when security is enabled | `ROLE_CONNECTOR` |
+| 5 | Anything not matched above | None | Denied |
+
+The public chain precedes broad admin and protocol matchers, so a DCP public DID or status-list path
+is public even when it overlaps `/api/**` or a DCP protocol base path. Dynamic DID-document paths
+match GET and HEAD requests ending in `/did.json`, except under `/actuator/`.
+
+The public allow-list is `/actuator/health` and `/actuator/health/**`, `/.well-known/did.json`,
+GET/HEAD `/**/did.json` outside `/actuator/`, `/<issuerBase>/status/**`,
+`/*/<issuerBase>/status/**`, `/.well-known/dspace-version`, `/public/tenant`,
+`/artifacts/*`, and `/error`. When enabled, it also includes `/v3/api-docs/**`,
+`/swagger-ui/**`, and `/swagger-ui.html`. DCP DID and status-list patterns come from
+`DcpEndpointGroups`; the remaining paths are the connector inventory recorded in D-ARC-008.
 
 The dev-only DCP token generator (`/api/dev/token/**`) is not part of any public zone. It is registered only
 when `dcp.dev.token-generator.enabled=true` (default `false`, so the path answers 404); when it is on, it lives
@@ -138,8 +161,8 @@ in the `/api/**` zone and needs `ROLE_ADMIN` or `ROLE_SUPER_ADMIN`.
 Swagger UI and the OpenAPI JSON endpoints use `springdoc.swagger-ui.enabled` and
 `springdoc.api-docs.enabled`. They are disabled in standard and TCK configurations and enabled
 only in the Docker and Terraform demo property files, where they are intended for seeded mock
-data. When enabled, `/swagger-ui/**` and `/v3/api-docs/**` are publicly reachable through the
-default security chain. These routes return documentation and examples only; they do not grant
+data. When enabled, `/swagger-ui/**`, `/swagger-ui.html` and `/v3/api-docs/**` are publicly reachable
+through the explicit public chain. These routes return documentation and examples only; they do not grant
 unauthenticated access to management or DSP operations. Actual calls remain subject to the
 existing authentication and role requirements. Do not enable the documentation endpoints in
 production.
@@ -265,6 +288,8 @@ proxy. They were removed and are ignored if still present; delete them from exis
 **Admin zone (`/api/**`)**:
 - Requires `Authorization: Bearer <JWT>` with `ROLE_ADMIN` (tenant realm token) or `ROLE_SUPER_ADMIN`
   (`connector-admin` realm token), issued by Keycloak to the UI (see [Getting Tokens](#getting-tokens))
+- Platform-issued tokens are not trusted on the admin chain and receive **401**; a valid UI token that
+  lacks the role required by a specific route receives **403**
 - Roles are read from the `realm_access.roles` claim through a per-realm allow-list: each issuer type
   may grant exactly one role, every other role is dropped (see [Trust scope per chain](#trust-scope-per-chain))
 - The tenant comes from the `tenant_id` claim; a super-admin can act for one tenant with `X-Tenant-Id`
@@ -300,9 +325,8 @@ and signs in to Keycloak with the authorization code flow + PKCE, using the real
 endpoint (`/realms/<realm>/protocol/openid-connect/logout`).
 
 > **Trust scope:** see [Trusted Issuers](#trusted-issuers). `/api/**` accepts tenant tokens
-> (`ROLE_ADMIN`) and `connector-admin` tokens (`ROLE_SUPER_ADMIN`); a `platform` token is
-> authenticated there but only holds `ROLE_CONNECTOR`, so it gets 403. Protocol routes accept
-> `platform` tokens only.
+> (`ROLE_ADMIN`) and `connector-admin` tokens (`ROLE_SUPER_ADMIN`) only. Platform tokens receive 401
+> on the admin chain. DSP protocol routes accept `platform` tokens when DCP authentication is off.
 
 For manual testing, the seed realms also allow the password grant on `keycloak-api`:
 
@@ -343,7 +367,8 @@ otherwise a `permitAll()` or role rule keeps answering for a route that no longe
 `TrustedIssuerRegistry` decides which Keycloak issuers the connector trusts and keeps one token
 decoder per issuer. The trusted issuers are:
 
-- **Static:** `<base-url>/realms/<platform-realm>` and `<base-url>/realms/<admin-realm>`.
+- **Static:** `<base-url>/realms/<platform-realm>` for DSP protocol routes only, and
+  `<base-url>/realms/<admin-realm>` for admin routes.
 - **Dynamic:** `<base-url>/realms/<realm>` for the `realm` of every **enabled** tenant.
 
 Rules the registry follows:
@@ -399,10 +424,10 @@ allow-list. Anything that fails a check gets 401. The rationale is in
 | Chain | Trusted issuers |
 |-------|-----------------|
 | Protocol | `platform` only |
-| Admin (`/api/**`, `/actuator/**`, `/env`) | tenant realms, `connector-admin` and `platform` |
+| Admin (`/api/**`, `/actuator/**`, `/env`) | tenant realms and `connector-admin` only |
 | Internal | no Keycloak issuer, see [Internal Call Zone](#internal-call-zone-internal) |
 
-Rules per issuer type (admin chain; the `platform` row is also the protocol chain rule):
+Rules per issuer type (the `platform` row applies to the DSP protocol chain only):
 
 | Issuer type | `aud` | `azp` | Allowed role (becomes) | `tenant_id` |
 |-------------|-------|-------|------------------------|-------------|
@@ -433,13 +458,13 @@ yields `ROLE_INTERNAL`, and tenant realms never yield `ROLE_CONNECTOR`.
 
 | Outcome | Cause |
 |---------|-------|
-| 401 | No token, unknown or unsupported issuer for the route, bad signature, expired, wrong or missing `aud`, `azp` or `tenant_id`, `tenant_id` on a `connector-admin` or `platform` token, or a wrong-realm privileged role |
-| 403 | The token is valid and authenticated but its authority does not allow the route: a `platform` token (`ROLE_CONNECTOR` only) on `/api/**`, a tenant `ADMIN` on a super-admin route (`/api/v1/tenants/**`, `/api/v1/users`, `/api/v1/properties/**`), a token without its realm's role, or `X-Tenant-Id` from a principal that may not send it |
+| 401 | No token, unknown or unsupported issuer for the route, bad signature, expired, wrong or missing `aud`, `azp` or `tenant_id`, `tenant_id` on a `connector-admin` or `platform` token, a platform token on `/api/**`, or a wrong-realm privileged role |
+| 403 | The token is valid and authenticated but its authority does not allow the route: a tenant `ADMIN` on a super-admin route (`/api/v1/tenants/**`, `/api/v1/users`, `/api/v1/properties/**`), a UI token without its realm's route role, or `X-Tenant-Id` from a principal that may not send it |
 | 400 | `X-Tenant-Id` names an unknown or disabled tenant (see below), or `GET /api/v1/users` has no tenant |
 
-On the admin chain a `platform` token is authenticated and converted to `ROLE_CONNECTOR` only, so it
-gets 403 on `/api/**`, `/actuator/**` and `/env`; `/actuator/health` stays `permitAll`. The Keycloak
-filters are registered in the security chains only, not as global servlet filters. A rejected token is
+The admin chain does not trust the `platform` issuer, so a platform token gets 401 on admin routes;
+`/actuator/health` remains public in the earlier public chain. The Keycloak filters are registered in
+the security chains only, not as global servlet filters. A rejected token is
 logged at DEBUG with the exception class and error codes only, never the token or its claims; a
 realm role violation additionally logs a WARN with the request path.
 
@@ -459,11 +484,50 @@ tenant for the request from the principal:
 | Super-admin (`ROLE_SUPER_ADMIN`) with no tenant of its own, header names an existing, enabled tenant | The request runs in that tenant; a `TENANT_DELEGATION` audit event is published |
 | Same super-admin, header names an unknown or disabled tenant | **400** |
 | Any other principal that sends the header: a tenant `ADMIN`, a super-admin that has its own tenant, or a principal without `ROLE_SUPER_ADMIN` | **403**, nothing is delegated |
-| `ROLE_CONNECTOR` (`platform` token) | No tenant, the header is ignored; the chain answers 403 |
+| `ROLE_CONNECTOR` (`platform` token) | The platform issuer is not trusted on the admin chain; the request gets 401 |
 | No header or a blank header | The principal's own tenant (none for a super-admin) |
 
 These rules are identical in `INTERNAL` mode: a seeded tenant user that sends `X-Tenant-Id` now gets
 403 (before, the header was ignored). `/internal/**` never reads the header.
+
+#### DCP tenant identity and request context
+
+The connector keeps the DCP participant adapter opt-in. With
+`dcp.participant.resolver=path`, each enabled tenant maps to a participant whose DID is
+`did:web:<configured-host>:<tenantId>` and whose local DCP service endpoints include the tenant path.
+The host comes from `dcp.base-url`, or from `dcp.host` and the server port. DCP transport remains HTTPS
+unless the development-only `dcp.allow-insecure-http=true` setting is enabled.
+
+The adapter checks the tenant registry on every participant lookup, so a newly created tenant is
+available without restart and a disabled tenant is unusable on the next request. For path-routed DCP
+requests, the connector sets `TenantContextHolder` from the enabled participant and clears it when
+request processing ends. Unknown or disabled participants do not get another tenant's context and are
+rejected by DCP request handling. Holder protocol routes use `/<tenantId>/dcp/**` in path mode; the
+routed DID is checked against the Self-Issued ID Token audience, so an unknown or disabled route gets
+404 before token processing and a mismatched audience gets 401. The tenant context filter skips
+`/api/**`; the existing `ApiTenantContextFilter` owns the authenticated caller's tenant context for
+Holder administration requests. DCP participant administration allows a tenant `ROLE_ADMIN` only
+for its own tenant; `ROLE_SUPER_ADMIN` is denied by the participant-admin authorization hook.
+`X-Tenant-Id` delegation does not grant cross-tenant access to DCP Holder administration; a tenant
+admin that supplies another tenant gets 403. Ordinary connector admin and tenant APIs keep their
+existing delegation behavior.
+
+`dcp.participant.resolver` defaults to `fixed` in the `dcp-common` library, but the connector's shipped
+`application-provider.properties` and `application-consumer.properties` set it to `path` (#448), so a
+connector built from this repository maps tenant DCP identities by default; a single-tenant operator
+can still set `dcp.participant.resolver=fixed` to keep the connector on a single DCP participant. The
+adapter is registered only when the DCP SPI is present and at least one of `dcp.holder.enabled` or
+`dcp.verifier.enabled` is enabled. Setting both to `false` disables the DCP modules and the adapter.
+This is separate from `application.auth.dcp.enabled`, which selects DCP authentication on the DSP
+protocol security chain; neither setting removes the DCP dependencies from the connector's
+Maven/runtime classpath. Moving those dependencies to a separate DCP project and making connector
+consumption optional is tracked in #473.
+
+The switch to `path` mode has no data migration
+([D-TEC-018](decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)): start it
+on a fresh or seeded database. DCP records of the `fixed`-mode `default` participant stay invisible to
+tenants, and an enabled tenant whose `participantId` is not its DID is reported by a startup WARN but
+not changed.
 
 #### User management
 
@@ -522,7 +586,7 @@ that accept the `platform` issuer only.
 |-------|--------------------------------------------------|
 | tenant `ADMIN`, with `aud`, `azp` `keycloak-api` and a matching `tenant_id` | accepted, `ROLE_ADMIN` |
 | `connector-admin` `SUPER_ADMIN`, with `aud`, `azp` `keycloak-api`, no `tenant_id` | accepted, `ROLE_SUPER_ADMIN` |
-| `platform` | 403 (`ROLE_CONNECTOR` only) |
+| `platform` | 401 (the issuer is not trusted on the admin chain) |
 | `platform` token with another privileged role, or a tenant token with `SUPER_ADMIN` | 401 and a `SECURITY_REALM_ROLE_VIOLATION` audit event |
 
 The `ROLE_CONNECTOR` is still not bound to a tenant, as described under
@@ -632,7 +696,7 @@ same scheme, host and port as the `iss` of the tokens.
 | 401 for a valid token of a tenant realm, no network request in the log | No enabled tenant has that realm in its `realm` field, or the token's `iss` host differs from `base-url` |
 | 401 for a tenant or `connector-admin` token on a protocol route | Expected: protocol routes accept `platform` tokens only, see [Protocol trust](#protocol-trust-in-keycloak-mode) |
 | 401 for a `platform` token on a protocol route | The token lacks `aud` `dsp-true-connector`, its `azp` differs from `application.keycloak.platform-client-id`, or the service account lacks the `CONNECTOR` role |
-| 403 for a `platform` token on `/api/**` | Expected: it only holds `ROLE_CONNECTOR` |
+| 401 for a `platform` token on `/api/**` | Expected: the admin chain trusts UI issuers only |
 | 401 for a `connector-admin` token on `/api/**` | It has a `tenant_id` claim, lacks `aud` or `azp` `keycloak-api`, or carries a privileged role other than `SUPER_ADMIN` |
 | 401 for a tenant token on `/api/**` | `tenant_id` is missing or differs from the tenant that owns the realm, `azp` is not `ui-client-id`, or the token has no `aud` |
 | `SECURITY_REALM_ROLE_VIOLATION` in the audit log | A token carried a role its realm may not grant; check the roles of the realm and the service account |
@@ -774,9 +838,10 @@ and no user lookup: `InternalProtocolTokenIssuer` (`tools`, `INTERNAL` mode only
 - **Claims.** `sub` `connector`, `realm_access.roles` `["CONNECTOR"]`, `iat`, `exp` and `jti`. There is no
   `email`, `tenant_id` or `token_type` claim and no refresh token. `exp` is `iat` plus the access TTL
   (`application.security.jwt.access-expiration-ms`).
-- **Receiver.** The `INTERNAL` protocol chain requires `ROLE_CONNECTOR` and nothing else (no marker claim).
-  `InternalJwtAuthenticationFilter` uses `email` as principal name, or `sub` when there is no `email`. The
-  token gets 403 on `/api/**` and 401 on `/internal/**`.
+- **Receiver.** The `INTERNAL` protocol chain requires `ROLE_CONNECTOR`. Its chain-specific
+  `InternalJwtAuthenticationFilter` accepts a protocol JWT with `sub=connector` and no `email`; the admin
+  chain accepts UI JWTs with an `email`. A valid token of the other kind gets 401 before role authorization.
+  The filter uses `email` as the UI principal name and `sub` for protocol tokens.
 - **Cache and retry.** The token goes through `M2mTokenCache` in the `connector-m2m` slot, which refreshes
   it shortly before expiry. `OkHttpRestClient` retries exactly once on an HTTP 401 response, invalidating
   the cached token first. This keeps M2M calls resilient to a secret rotation or a stale cache entry
@@ -816,8 +881,7 @@ In `KEYCLOAK` mode this component is not active; `CredentialUtils` uses
 | Caching | Cached in `M2mTokenCache` (`connector-m2m`); a peer 401 evicts it | New token per call, never cached |
 | Reach | Any peer holding the same secret | Loopback connections only |
 
-Neither token is accepted on the other's chain, and neither reaches `/api/**` (protocol token: 403;
-internal-call token: 401).
+Neither token is accepted on the other's chain, and neither reaches `/api/**` (both get 401 there).
 
 ### Internal Call Zone (`/internal`)
 
@@ -869,13 +933,15 @@ application.password.validator.minSpecial=1
 
 ## Disabled Mode (`DISABLED`)
 
-All endpoints are open with no authentication. Intended for local development only.
+Matched admin, DSP, DCP and internal endpoints are open with no authentication. The explicit public
+allow-list remains public, but paths outside every named zone are denied. Intended for local
+development only.
 
 ```properties
 application.auth.provider=DISABLED
 ```
 
-- All filter chains use `permitAll()`
+- Matched endpoint chains use `permitAll()`; the final unmatched chain uses `denyAll()`
 - `/api/v1/users` endpoints remain active
 - No JWT validation, no authentication challenge of any kind
 - **Do not use in production**
@@ -891,22 +957,90 @@ endpoints and discovered endpoints, and a startup warning is logged. With the de
 over https, and discovered `IssuerService` / `CredentialService` endpoints and holder presentation
 endpoints that are not `https` are refused. See `dcp/CONFIGURATION_PROPERTIES.md`.
 
-## DCP Authentication (Future — Stub)
+## DCP Authentication
 
-When `application.auth.dcp.enabled=true`, the protocol filter chain replaces the provider's
-authentication with a `DcpAuthenticationFilter`. The current implementation is a pass-through stub
-that will be filled in with Decentralized Claims Protocol JWT validation logic.
+DCP routes have their own protocol zone, authenticated with a Self-Issued ID Token independently of
+`application.auth.dcp.enabled`. `dcp-common` publishes the protocol, administration and public endpoint
+groups (`DcpEndpointGroups`) and the authentication component; the connector composes these groups
+with its own admin, DSP, public and default-deny chains. The DCP library's standalone chains apply only
+when the host defines no `SecurityFilterChain`, so they do not overlap the connector's chains.
 
-This flag is independent of `application.auth.provider` — it can be combined with `KEYCLOAK` or
-`INTERNAL` (admin zone always uses the provider, only the protocol zone switches to DCP).
+When `application.auth.dcp.enabled=true`, DCP also **replaces** the configured provider on the DSP
+protocol chain (decision Q1 of #410, [D-ARC-008](decisions/architecture/D-ARC-008-endpoint-zone-security.md)).
+The DSP chain installs the `DcpAuthenticationFilter` of `dcp-common` (`it.eng.dcp.common.security`), which:
+
+1. requires `Authorization: Bearer <Self-Issued ID Token>`; a missing or non-bearer header gets 401;
+2. resolves the participant the request is routed to (`ParticipantContextResolver`, `fixed` by default, so
+   the configured participant) and requires it to be enabled, otherwise 401;
+3. delegates to `DcpAuthenticationProvider`, which verifies the token through `DcpCallerVerifier`
+   (the Verifier module's presentation flow): signature against the `sub` DID document, `aud` equal to the
+   **routed participant's DID**, then the presentations of the caller's Credential Service;
+4. on success sets a `DcpCallerAuthentication` (principal `DcpCaller`: verified `sub` DID, participant context,
+   access token claims and scopes) with `ROLE_CONNECTOR`.
+
+Every failure (invalid or expired token, `aud` of another DID, unreachable Credential Service, unexpected
+error) is answered with 401 and the request never continues unauthenticated. A platform token
+(`KEYCLOAK`), an `INTERNAL` protocol token, a UI token and a pre-authenticated principal get 401 on a
+DCP-authenticated chain; there is no fall-through to another provider. Tokens and credential payloads
+are not logged.
+
+The connector's DCP protocol chain matches `/<dcpBase>/**`, `/<issuerBase>/**` and their
+participant-prefixed forms, then lets the DCP endpoints perform their role-specific token validation.
+The Holder and Issuer validate incoming Self-Issued ID Tokens in their controllers and services; the
+verifier-backed filter described above is not applied there because it would query the caller's
+Credential Service and reject valid Holder/Issuer calls. Running both validators would also consume a
+token's replay identifier twice. The DCP chain's `permitAll()` is only at the Spring Security layer:
+protected DCP endpoints still require a valid DCP token. Public DID documents and status lists are
+matched by the earlier public chain. `application.auth.dcp.enabled` controls only the DSP zone: with it
+off, DSP routes continue using the configured provider.
+
+The admin zone always uses the configured provider, never DCP. The flag is independent of
+`application.auth.provider` and can be combined with `KEYCLOAK` or `INTERNAL`; `DISABLED` together with
+`application.auth.dcp.enabled=true` stays a startup error. In `DISABLED` mode, the DCP protocol chain
+still routes protected endpoints to their own token validation; unmatched paths are denied. In the CI stacks
+`application.auth.dcp.enabled` follows
+`CONNECTOR_A_DCP_ENABLED` / `CONNECTOR_B_DCP_ENABLED`, so only `ci/docker/docker-compose-dcp.yml` turns it on.
+
+Outbound protocol requests follow the same flag as the peer must: with `dcp.vp.enabled=true` they carry a Self-Issued ID Token
+addressed to the target's DID (resolved from `<target base URL>/.well-known/did.json`), so set `dcp.vp.enabled` and
+`application.auth.dcp.enabled` together.
+
+With `dcp.participant.resolver=path` the participant is the path segment before a DCP base path
+(`/<participantContextId>/dcp/...`); a DSP tenant path such as `/{tenantId}/catalog/request` then resolves to no
+participant and gets 401 until a DSP-zone resolver is added with the multi-participant work (#439).
+
+In path mode `Tenant.participantId` must equal the tenant DID (`did:web:<host>:<tenantId>`) so DSP
+`assigner`/`assignee` match the authenticated identity: tenant creation defaults it to the DID, rejects a different
+value with HTTP 400, and startup logs a WARN for each enabled tenant that mismatches (#479). `fixed` mode is unchanged.
+
+### DCP replay protection and rate limiting
+
+Every Self-Issued ID Token validated by `SelfIssuedIdTokenService` must carry a `jti` that was not used before
+(DCP v1.0.1 §4.3.3). The `jti` is recorded in MongoDB by `MongoJtiReplayCache`, collection
+`dcp_jti_replay_cache`, with one document per participant context ID and `jti`:
+
+- **Shared across replicas.** All connector replicas on the same database see the same entries, so a token
+  accepted by one replica is rejected (401) by every other replica. The check and the insert are one atomic
+  upsert; a duplicate key means replay.
+- **Lifetime.** An entry is kept until the token's `exp` plus `dcp.clock-skew-seconds` (default 120), the last
+  instant the token is accepted. A TTL index on `expiresAt`, created at startup, removes expired entries; an
+  expired entry the TTL monitor has not removed yet does not block the `jti`.
+- **Participant scope.** The same `jti` presented to another participant is independent.
+
+Presentation query rate limiting (`PresentationRateLimiter`, 5 queries per minute) is keyed by participant
+context ID and Verifier DID and stays per replica. DCP audit events carry the participant context ID they
+belong to (see [`dcp/doc/audit-events.md`](../dcp/doc/audit-events.md)).
 
 ---
 
 ## DCP Issuer Administration API (standalone Issuer)
 
-The standalone DCP Issuer application (`dcp/dcp-issuer`) is not part of the connector and has its own
-Spring Security configuration (`IssuerSecurityConfig`), independent of `application.auth.provider`.
-See [D-TEC-013](decisions/technical/D-TEC-013-issuer-admin-api-http-basic.md).
+The standalone DCP Issuer application (`dcp/dcp-issuer`) is not part of the connector. It has no security
+configuration of its own: it gets the default chains of the DCP library (`DcpDefaultSecurityConfiguration` in
+`dcp-common`, registered only when a host defines no `SecurityFilterChain`; the connector gets none),
+independent of `application.auth.provider`.
+See [D-TEC-013](decisions/technical/D-TEC-013-issuer-admin-api-http-basic.md) and the security contract section of
+the [`dcp-common` README](../dcp/dcp-common/README.md#security-contract).
 
 | Order | Paths | Authentication | Access |
 |---|---|---|---|

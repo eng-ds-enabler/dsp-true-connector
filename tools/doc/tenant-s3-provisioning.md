@@ -103,7 +103,7 @@ encryption details.
 
 > **Status**:
 > - `POST /api/v1/tenants` wiring is implemented (TB2).
-> - `PUT /api/v1/tenants/{id}` wiring is tracked separately by TB3 under [#322](https://github.com/Engineering-Research-and-Development/dsp-true-connector/issues/322).
+> - `PUT /api/v1/tenants/{id}` wiring is tracked separately by TB3 under [#322](https://github.com/eng-ds-enabler/dsp-true-connector/issues/322).
 
 To let an admin optionally supply an existing bucket and/or external credentials instead of
 always relying on automatic provisioning, the following shared contract exists in `tools`:

@@ -384,7 +384,7 @@
       "name": "EngineeringA",
       "realm": "tenant-EngineeringA",
       "description": "Engineering tenant",
-      "participantId": "urn:connector_a:engineering",
+      "participantId": "did:web:connector-a%3A8080:engineering-a",
       "bucketName": "dsp-true-connector-a",
       "enabled": true,
       "automaticNegotiation": false,
