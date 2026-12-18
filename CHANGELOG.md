@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.7.12-SNAPSHOT] - Unreleased - S3 as the only artifact storage and transfer path
+
+### Removed
+- SFTP transfer support: the embedded SFTP server and client (`it.eng.datatransfer.ftp`), the `SFTP` value of `DataTransferFormat`, the FTP server start/stop events, the management endpoint `POST /api/transfer`, the `application.ftp.*` properties, the FTP port mappings and volumes in the `ci/docker` and `ci/tck` compose files, and the Apache SSHD (`sshd-core`, `sshd-sftp`, `sshd-scp`, `sshd-cli`) and Apache MINA (`mina-core`) dependencies. No transfer strategy was ever registered for `SFTP`, so no working transfer flow changes. See [D-ARC-010](doc/decisions/architecture/D-ARC-010-s3-only-artifact-storage-and-transfer.md).
+
 ## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
 
 ### Changed

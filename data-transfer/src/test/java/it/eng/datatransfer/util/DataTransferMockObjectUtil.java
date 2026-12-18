@@ -200,13 +200,6 @@ public class DataTransferMockObjectUtil {
             .dataAddress(DATA_ADDRESS)
             .build();
 
-    public static final TransferRequestMessage TRANSFER_REQUEST_MESSAGE_SFTP = TransferRequestMessage.Builder.newInstance()
-            .consumerPid(CONSUMER_PID)
-            .agreementId(AGREEMENT_ID)
-            .format(DataTransferFormat.SFTP.name())
-            .callbackAddress(CALLBACK_ADDRESS)
-            .build();
-
     public static final TransferStartMessage TRANSFER_START_MESSAGE = TransferStartMessage.Builder.newInstance()
             .consumerPid(CONSUMER_PID)
             .providerPid(PROVIDER_PID)

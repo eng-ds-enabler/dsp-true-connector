@@ -45,7 +45,6 @@ services:
         max-size: "200M"
     container_name: dsp-tc-connector
     ports:
-      - 0.0.0.0:8888:2222 #FTP
       - 8080:8080
     depends_on:
       - mongodb
@@ -64,7 +63,6 @@ services:
     volumes:
       - ./connector_tck_resources:/config
       - ./tc_cert:/cert
-      - ./:/home/nobody/ftp
       - tc_log:/var/log/tc
 
 volumes:
