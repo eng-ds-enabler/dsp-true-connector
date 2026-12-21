@@ -33,6 +33,34 @@ services:
       timeout: 20s
       retries: 3
 
+  # One-shot job: uploads an S3 object for each TCK contract negotiation dataset (ACN0101..ACN0304,
+  # tenant engineering-a). Those datasets have FILE artifacts and are only listed in the catalog
+  # when their S3 object exists.
+  s3-seed:
+    image: amazon/aws-cli:2.22.35
+    container_name: s3-seed
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    networks:
+      - dsp-tc-net
+    environment:
+      - AWS_ACCESS_KEY_ID=rustfsadmin
+      - AWS_SECRET_ACCESS_KEY=rustfsadmin
+      - AWS_DEFAULT_REGION=us-east-1
+    volumes:
+      - ./connector_tck_resources:/seed:ro
+    entrypoint: [ "/bin/sh", "-ec" ]
+    command:
+      - |
+        aws configure set default.s3.addressing_style path
+        S3="--endpoint-url http://s3storage:9000"
+        BUCKET=dsp-engineering
+        aws $$S3 s3api head-bucket --bucket $$BUCKET 2>/dev/null || aws $$S3 s3api create-bucket --bucket $$BUCKET || aws $$S3 s3api head-bucket --bucket $$BUCKET
+        for KEY in ACN0101 ACN0102 ACN0103 ACN0104 ACN0201 ACN0202 ACN0203 ACN0204 ACN0205 ACN0206 ACN0207 ACN0301 ACN0302 ACN0303 ACN0304; do
+          aws $$S3 s3 cp /seed/ENG-employee.json s3://$$BUCKET/$$KEY --content-type application/json
+        done
+
   dsp-tc-connector:
     image: ghcr.io/eng-ds-enabler/dsp-true-connector:test
     deploy:

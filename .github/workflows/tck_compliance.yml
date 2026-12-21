@@ -14,6 +14,9 @@ jobs:
       - name: Run docker container for DSPTRUEConnector as TCK profile
         run: docker compose -f ./ci/tck/docker-compose.yml up -d
 
+      - name: Wait for TCK S3 seed objects
+        run: test "$(docker wait s3-seed)" = "0" || { docker logs s3-seed; exit 1; }
+
       - name: Wait for container starting
         run: sleep 30
 
