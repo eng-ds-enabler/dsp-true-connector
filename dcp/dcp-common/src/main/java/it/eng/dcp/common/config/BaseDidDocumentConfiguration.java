@@ -94,8 +94,8 @@ public class BaseDidDocumentConfiguration {
     }
 
     /**
-     * Fails startup when the DID document would advertise a non-HTTPS endpoint, unless
-     * {@code dcp.allow-insecure-http} is set.
+     * Fails startup when the DID document would advertise a non-HTTPS endpoint, unless development HTTP is allowed
+     * while local server TLS is disabled.
      *
      * @param config the configuration the DID document is generated from
      * @throws it.eng.dcp.common.exception.InsecureEndpointException if an advertised endpoint is not allowed
@@ -103,10 +103,10 @@ public class BaseDidDocumentConfiguration {
     private void validateAdvertisedEndpoints(DidDocumentConfig config) {
         boolean allowInsecure = dcpProperties.isAllowInsecureHttp();
         String baseUrl = config.getEffectiveBaseUrl();
-        DcpTransportSecurity.requireSecure(baseUrl, "DCP base URL (dcp.base-url)", allowInsecure);
+        DcpTransportSecurity.requireSecure(baseUrl, "DCP base URL (dcp.base-url)", allowInsecure, sslEnabled);
         for (DidDocumentConfig.ServiceEntryConfig entry : config.getServiceEntries()) {
             DcpTransportSecurity.requireSecure(entry.getFullEndpoint(baseUrl),
-                    "service endpoint of " + entry.getId(), allowInsecure);
+                    "service endpoint of " + entry.getId(), allowInsecure, sslEnabled);
         }
     }
 

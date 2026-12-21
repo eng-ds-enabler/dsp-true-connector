@@ -1608,9 +1608,10 @@ class VerifierServiceTest {
                     "type", "StatusList2021Entry", "statusPurpose", "revocation",
                     "statusListCredential", STATUS_URL, "statusListIndex", "0"));
 
-            checker.verify(status, ISSUER_DID, false, (jwt, did) -> { });
+            checker.verify(status, ISSUER_DID, false, false, (jwt, did) -> { });
             now.set(now.get().plusSeconds(301));
-            assertThrows(SecurityException.class, () -> checker.verify(status, ISSUER_DID, false, (jwt, did) -> { }));
+            assertThrows(SecurityException.class,
+                    () -> checker.verify(status, ISSUER_DID, false, false, (jwt, did) -> { }));
             verify(httpClient, times(2)).executeCallWithoutRedirects(any(Request.class));
         }
 
@@ -1644,9 +1645,11 @@ class VerifierServiceTest {
 
             try (var executor = Executors.newFixedThreadPool(2)) {
                 try {
-                    var first = executor.submit(() -> checker.verify(slow, ISSUER_DID, false, (jwt, did) -> { }));
+                    var first = executor.submit(
+                            () -> checker.verify(slow, ISSUER_DID, false, false, (jwt, did) -> { }));
                     assertTrue(slowStarted.await(5, TimeUnit.SECONDS));
-                    var second = executor.submit(() -> checker.verify(fast, ISSUER_DID, false, (jwt, did) -> { }));
+                    var second = executor.submit(
+                            () -> checker.verify(fast, ISSUER_DID, false, false, (jwt, did) -> { }));
                     second.get(3, TimeUnit.SECONDS);
                     releaseSlow.countDown();
                     first.get(5, TimeUnit.SECONDS);

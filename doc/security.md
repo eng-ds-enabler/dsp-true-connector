@@ -53,10 +53,11 @@ Make sure to update values with correct one, provided keystore files are self si
 
 More information on how to generate keystore and truststore files can be found [here](./certificate/PKI_CERTIFICATE_GUIDE.md).
 
-With `server.ssl.enabled=true` the truststore of the `connector` bundle is the only source of trust
-for outbound calls. The JVM default truststore (`cacerts`) is not used, so the truststore must contain
-every CA the connector should trust. That includes a public CA such as Let's Encrypt when a peer
-connector, Keycloak or the S3 storage uses a public certificate.
+With `server.ssl.enabled=true`, the shared outbound clients use the truststore of the `connector` bundle as their
+only source of trust. The DCP-specific client uses that same bundle for HTTPS regardless of `server.ssl.enabled`.
+Neither client falls back to the JVM default truststore (`cacerts`), so the bundle must contain every CA the
+connector should trust. That includes a public CA such as Let's Encrypt when a peer connector, Keycloak or S3 uses a
+public certificate.
 
 > [!WARNING]
 > **HTTP mode (`server.ssl.enabled=false`) is INSECURE and UNTRUSTED.** It is meant only for local
@@ -65,10 +66,14 @@ connector, Keycloak or the S3 storage uses a public certificate.
 >
 > - **Nothing is encrypted.** The connector serves plain HTTP. Requests, responses, bearer tokens,
 >   the M2M client secret and the transferred data can be read and changed by anyone on the network.
-> - **No remote service is verified.** Every outbound client accepts every certificate when it calls
->   an `https` URL. This covers OkHttp (protocol calls and the Keycloak token request), Keycloak
->   discovery and JWKS, `HttpsURLConnection` and the S3 clients. They also accept plain `http`. None of
->   these is checked:
+> - **The shared outbound clients do not verify remote services.** When they call an `https` URL, they
+>   accept every certificate. This covers the global OkHttp client (including DSP protocol calls and
+>   Keycloak token requests), Keycloak discovery and JWKS, `HttpsURLConnection` and the S3 clients.
+>   They also accept plain `http`. Their TLS chain, hostname, validity dates and revocation status are
+>   not checked. The DCP-specific OkHttp client is separate: it validates HTTPS against the `connector`
+>   bundle and verifies hostnames; with no bundle in development HTTP mode it is restricted to HTTP.
+>   It never accepts arbitrary certificates.
+>   For the shared clients, none of these are checked:
 >   - who issued the certificate: a self-signed certificate or one from an unknown CA is accepted;
 >   - whether the certificate has expired or is not valid yet;
 >   - whether the host name matches the certificate's SAN;
@@ -950,12 +955,27 @@ application.auth.provider=DISABLED
 
 ## DCP Transport Security
 
-DCP endpoints must use HTTPS (DCP v1.0.1, Transport Security). `dcp.allow-insecure-http` (default
-`false`) is a development switch: when `true`, `http` is accepted for DID resolution, advertised
-endpoints and discovered endpoints, and a startup warning is logged. With the default, `http`
-`dcp.base-url` or `issuer-location` values stop the application at startup, DID documents are fetched
-over https, and discovered `IssuerService` / `CredentialService` endpoints and holder presentation
-endpoints that are not `https` are refused. See `dcp/CONFIGURATION_PROPERTIES.md`.
+DCP participants must use HTTPS (DCP v1.0.1, Transport Security). `server.ssl.enabled` controls the
+connector's inbound listener; it does not select the trust policy for outbound DCP HTTPS calls. For
+every HTTPS request, the DCP OkHttp client validates the certificate chain against the configured
+`connector` SSL bundle and verifies that the certificate hostname matches the URL. It never falls
+back to the JVM default truststore. HTTPS calls require that bundle; when it is absent, secure mode
+fails closed.
+
+`dcp.allow-insecure-http` (default `false`) is only a development HTTP transport exception. HTTP is
+derived and accepted only when `dcp.allow-insecure-http=true` and `server.ssl.enabled=false`; if
+`server.ssl.enabled=true`, DCP-derived URLs use HTTPS and discovered HTTP endpoints are rejected even
+when the exception is set. An HTTP request has no TLS certificate to validate. The exception never
+disables certificate or hostname validation for HTTPS, and never bypasses the outbound target guard.
+If the connector SSL bundle is absent while development HTTP is allowed and local TLS is disabled,
+the DCP client is restricted to cleartext HTTP and cannot make HTTPS requests.
+
+Outbound DCP destinations that resolve to loopback, link-local, private/site-local, unique-local
+IPv6, any-local or multicast addresses are refused before the request is sent. Explicit internal
+development/test services must be listed by exact hostname or IP literal in `dcp.http.allowed-internal-hosts`;
+`dcp.allow-insecure-http` is not an SSRF exception. Redirect destinations are checked as well. DID
+document responses have a configured size limit and finite connection/read timeouts. See
+`dcp/CONFIGURATION_PROPERTIES.md` and `dcp/doc/did-document-resolution.md`.
 
 ## DCP Authentication
 
@@ -1083,10 +1103,11 @@ application.ocsp.validation.default-cache-duration-minutes=60
 application.ocsp.validation.timeout-seconds=10
 ```
 
-Whether outbound clients trust all certificates depends on `server.ssl.enabled`, not on OCSP: with
-`server.ssl.enabled=false` they accept ALL certificates (see the [HTTP mode warning](#tls-configuration)).
-With `server.ssl.enabled=true` they validate certificates against the connector truststore, and
-OCSP adds revocation checks on top. 
+The shared outbound clients select their certificate-chain policy from `server.ssl.enabled`, not from OCSP:
+with `server.ssl.enabled=false` they accept all certificates (see the [HTTP mode warning](#tls-configuration));
+with it enabled, they validate against the connector truststore. When enabled, OCSP adds revocation checks to
+those shared clients. The DCP-specific client is separate: it always validates HTTPS against the connector bundle
+and verifies the hostname, regardless of `server.ssl.enabled`.
 
 To add revocation checks to the TLS validation of `server.ssl.enabled=true`, set
 

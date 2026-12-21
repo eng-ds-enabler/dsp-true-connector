@@ -90,6 +90,9 @@ public class VerifierService {
     @Value("${dcp.allow-insecure-http:false}")
     private boolean allowInsecureHttp;
 
+    @Value("${server.ssl.enabled:false}")
+    private boolean sslEnabled;
+
     @Value("${dcp.clock-skew-seconds:120}")
     private long clockSkewSeconds;
 
@@ -265,7 +268,7 @@ public class VerifierService {
                 log.debug("Found holder credential service endpoint: {}", endpoint);
                 try {
                     DcpTransportSecurity.requireSecure(endpoint,
-                            "CredentialService endpoint of " + holderDid, allowInsecureHttp);
+                            "CredentialService endpoint of " + holderDid, allowInsecureHttp, sslEnabled);
                 } catch (InsecureEndpointException e) {
                     throw new DidResolutionException(e.getMessage(), e);
                 }
@@ -558,12 +561,12 @@ public class VerifierService {
 
             JsonNode credential = objectMapper.valueToTree(credentialClaims.getClaims());
             if (credential.has("credentialStatus")) {
-                statusVerifier.verify(credential.get("credentialStatus"), issuerDid, allowInsecureHttp,
+                statusVerifier.verify(credential.get("credentialStatus"), issuerDid, allowInsecureHttp, sslEnabled,
                         (jwt, did) -> verifyProof(jwt, did, DidDocument.ASSERTION_METHOD, "Status list"));
             }
             JsonNode vc = credential.path("vc");
             if (vc.has("credentialStatus")) {
-                statusVerifier.verify(vc.get("credentialStatus"), issuerDid, allowInsecureHttp,
+                statusVerifier.verify(vc.get("credentialStatus"), issuerDid, allowInsecureHttp, sslEnabled,
                         (jwt, did) -> verifyProof(jwt, did, DidDocument.ASSERTION_METHOD, "Status list"));
             }
 

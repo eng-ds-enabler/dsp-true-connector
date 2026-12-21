@@ -40,6 +40,9 @@ public class DcpVerifierClient {
     @Value("${dcp.allow-insecure-http:false}")
     private boolean allowInsecureHttp;
 
+    @Value("${server.ssl.enabled:false}")
+    private boolean sslEnabled;
+
     @Autowired
     public DcpVerifierClient(SimpleOkHttpRestClient httpClient, ObjectMapper mapper) {
         this.httpClient = httpClient;
@@ -94,7 +97,7 @@ public class DcpVerifierClient {
      * @throws InsecureEndpointException if the endpoint is not allowed
      */
     private void validateSecureEndpoint(String holderBase) {
-        DcpTransportSecurity.requireSecure(holderBase, "holder endpoint", allowInsecureHttp);
+        DcpTransportSecurity.requireSecure(holderBase, "holder endpoint", allowInsecureHttp, sslEnabled);
     }
 
     /**

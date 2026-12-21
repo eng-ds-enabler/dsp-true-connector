@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 /**
  * Unit tests for {@link CredentialIssuanceClient}.
  *
- * <p>Covers discoverIssuerService, getIssuerMetadata, getPersonalIssuerMetadata,
+ * <p>Covers discoverIssuerService, getIssuerMetadataOf, getPersonalIssuerMetadata,
  * requestCredential, and getRequestStatus.
  */
 @ExtendWith(MockitoExtension.class)
@@ -128,6 +128,18 @@ class CredentialIssuanceClientTest {
         assertEquals("http://issuer.example.com", client.discoverIssuerService());
     }
 
+    @DisplayName("discoverIssuerService rejects HTTP when server TLS is enabled")
+    @Test
+    void discoverIssuerService_Throws_WhenHttpAndServerTlsEnabled() throws Exception {
+        ReflectionTestUtils.setField(client, "allowInsecureHttp", true);
+        ReflectionTestUtils.setField(client, "sslEnabled", true);
+        when(didResolverService.fetchDidDocumentCached(eq("did:web:issuer.example.com")))
+                .thenReturn(didDocumentWith("IssuerService", "http://issuer.example.com"));
+
+        assertThrows(it.eng.dcp.common.exception.InsecureEndpointException.class,
+                () -> client.discoverIssuerService());
+    }
+
     @DisplayName("discoverIssuerService throws IssuerServiceNotFoundException when DID document is missing IssuerService")
     @Test
     void discoverIssuerService_Throws_WhenDIDMissingService() throws Exception {
@@ -179,106 +191,14 @@ class CredentialIssuanceClientTest {
         verify(didResolverService, never()).fetchDidDocumentCached(anyString());
     }
 
-    // ── getIssuerMetadata ─────────────────────────────────────────────────────
+    // ── safe metadata discovery ───────────────────────────────────────────────
 
-    @DisplayName("getIssuerMetadata returns metadata when token is available")
+    @DisplayName("does not expose metadata fetching from a caller-selected URL")
     @Test
-    @SuppressWarnings("unchecked")
-    void getIssuerMetadata_ReturnsMetadata_WithToken() throws Exception {
-        var metadataUrl = "https://issuer.example.com/metadata";
-        var metadata = createValidIssuerMetadata();
-
-        when(tokenService.createAndSignToken(any(), isNull(), any())).thenReturn("valid-token");
-        when(restClient.executeAndDeserialize(
-                eq(metadataUrl), eq("GET"),
-                eq(Map.of("Authorization", "Bearer valid-token")),
-                isNull(), eq(IssuerMetadata.class)
-        )).thenReturn(metadata);
-
-        var result = client.getIssuerMetadata(metadataUrl, participant);
-
-        assertNotNull(result);
-        assertEquals("did:web:issuer.example.com", result.getIssuer());
-        assertEquals(1, result.getCredentialsSupported().size());
-        verify(tokenService).createAndSignToken(eq("did:web:issuer.example.com"), isNull(), eq(participant));
-        verify(restClient).executeAndDeserialize(eq(metadataUrl), eq("GET"), any(Map.class), isNull(), eq(IssuerMetadata.class));
-    }
-
-    @DisplayName("getIssuerMetadata returns metadata when token creation fails")
-    @Test
-    @SuppressWarnings("unchecked")
-    void getIssuerMetadata_ReturnsMetadata_WithoutToken() throws Exception {
-        var metadataUrl = "https://issuer.example.com/metadata";
-        var metadata = createValidIssuerMetadata();
-
-        when(tokenService.createAndSignToken(any(), isNull(), any())).thenThrow(new RuntimeException("Token creation failed"));
-        when(restClient.executeAndDeserialize(
-                eq(metadataUrl), eq("GET"), any(Map.class), isNull(), eq(IssuerMetadata.class)
-        )).thenReturn(metadata);
-
-        var result = client.getIssuerMetadata(metadataUrl, participant);
-
-        assertNotNull(result);
-        assertEquals("did:web:issuer.example.com", result.getIssuer());
-    }
-
-    @DisplayName("getIssuerMetadata throws IllegalArgumentException when metadataUrl is null")
-    @Test
-    void getIssuerMetadata_Throws_WhenUrlNull() {
-        assertThrows(IllegalArgumentException.class, () -> client.getIssuerMetadata(null, participant));
-    }
-
-    @DisplayName("getIssuerMetadata throws RuntimeException when HTTP request fails")
-    @Test
-    void getIssuerMetadata_Throws_WhenHttpFails() throws Exception {
-        when(tokenService.createAndSignToken(any(), isNull(), any())).thenReturn("valid-token");
-        when(restClient.executeAndDeserialize(any(), any(), any(), any(), any()))
-                .thenThrow(new IOException("Network error"));
-
-        var exception = assertThrows(RuntimeException.class,
-                () -> client.getIssuerMetadata("https://issuer.example.com/metadata", participant));
-        assertEquals("Failed to fetch issuer metadata from https://issuer.example.com/metadata: Network error",
-                exception.getMessage());
-    }
-
-    @DisplayName("getIssuerMetadata sends no Authorization header when no token could be created")
-    @Test
-    void getIssuerMetadata_SendsNoAuthorizationHeader_WhenTokenNull() throws Exception {
-        var metadataUrl = "https://issuer.example.com/metadata";
-        var metadata = createValidIssuerMetadata();
-
-        when(tokenService.createAndSignToken(any(), isNull(), any())).thenReturn(null);
-        when(restClient.executeAndDeserialize(
-                eq(metadataUrl), eq("GET"),
-                eq(Map.of()),
-                isNull(), eq(IssuerMetadata.class)
-        )).thenReturn(metadata);
-
-        assertNotNull(client.getIssuerMetadata(metadataUrl, participant));
-        verify(restClient).executeAndDeserialize(
-                eq(metadataUrl), eq("GET"),
-                eq(Map.of()),
-                isNull(), eq(IssuerMetadata.class));
-    }
-
-    @DisplayName("getIssuerMetadata sends 'Bearer    ' header when token is blank")
-    @Test
-    void getIssuerMetadata_SendsBearerBlankHeader_WhenTokenBlank() throws Exception {
-        var metadataUrl = "https://issuer.example.com/metadata";
-        var metadata = createValidIssuerMetadata();
-
-        when(tokenService.createAndSignToken(any(), isNull(), any())).thenReturn("   ");
-        when(restClient.executeAndDeserialize(
-                eq(metadataUrl), eq("GET"),
-                eq(Map.of("Authorization", "Bearer    ")),
-                isNull(), eq(IssuerMetadata.class)
-        )).thenReturn(metadata);
-
-        assertNotNull(client.getIssuerMetadata(metadataUrl, participant));
-        verify(restClient).executeAndDeserialize(
-                eq(metadataUrl), eq("GET"),
-                eq(Map.of("Authorization", "Bearer    ")),
-                isNull(), eq(IssuerMetadata.class));
+    void getIssuerMetadataByUrl_IsNotPublic() {
+        assertThrows(NoSuchMethodException.class,
+                () -> CredentialIssuanceClient.class.getMethod(
+                        "getIssuerMetadata", String.class, ParticipantContext.class));
     }
 
     // ── getPersonalIssuerMetadata ─────────────────────────────────────────────

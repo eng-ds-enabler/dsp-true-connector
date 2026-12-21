@@ -21,8 +21,27 @@ path:
 
 `HttpDidResolverService` uses the full URL produced from the DID, including every path component, as both the fetch
 URL and cache key. It does not reduce a path DID to the host or substitute the root well-known document.
-The scheme follows `DcpTransportSecurity`: HTTPS by default; `dcp.allow-insecure-http=true` permits HTTP only for
-development when server TLS is disabled.
+The scheme follows `DcpTransportSecurity`:
+
+| `server.ssl.enabled` | `dcp.allow-insecure-http` | DID document URL scheme |
+|---|---|---|
+| `false` | `false` | HTTPS |
+| `false` | `true` | HTTP for development |
+| `true` | either | HTTPS |
+
+`server.ssl.enabled` controls the local listener. `dcp.allow-insecure-http=true` permits derived and discovered HTTP
+endpoints only while that listener's TLS is disabled; it does not weaken HTTPS checks. Every HTTPS fetch validates the
+certificate chain against the configured `connector` SSL bundle and verifies the hostname. The client never uses the
+JVM default truststore; without the bundle, secure mode fails closed. When HTTP development mode is enabled without an
+SSL bundle, the client is restricted to HTTP and cannot issue HTTPS requests.
+
+The outbound DCP client rejects loopback, link-local, private/site-local, unique-local IPv6, any-local and multicast
+targets, including destinations reached through redirects. A development or test environment that intentionally
+calls an internal service must list its exact hostname or IP literal in
+`dcp.http.allowed-internal-hosts`; the HTTP exception alone does not permit internal targets. DID document responses
+are capped by `dcp.http.max-did-document-bytes` (default
+1 MiB) and fetched with finite connect/read timeouts configured by `dcp.http.connect-timeout-seconds` and
+`dcp.http.read-timeout-seconds`.
 
 ## Outbound token audience discovery
 

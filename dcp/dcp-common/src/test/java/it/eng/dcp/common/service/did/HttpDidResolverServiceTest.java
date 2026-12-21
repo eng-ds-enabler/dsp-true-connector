@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
+import it.eng.dcp.common.exception.DcpResponseTooLargeException;
 import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.model.VerificationMethod;
@@ -293,12 +294,14 @@ class HttpDidResolverServiceTest {
                 .verificationMethod(List.of(vm(VM_1, key1))).capabilityInvocation(List.of(VM_1)).build();
         DidDocument afterRotation = DidDocument.Builder.newInstance().id(DID)
                 .verificationMethod(List.of(vm(VM_2, key2))).capabilityInvocation(List.of(VM_2)).build();
-        when(httpClient.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+        when(httpClient.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576)))
                 .thenReturn(beforeRotation, afterRotation);
 
         assertNotNull(resolver.resolvePublicKey(DID, "key-1", DidDocument.CAPABILITY_INVOCATION));
         assertEquals(key2.toPublicJWK(), resolver.resolvePublicKey(DID, "key-2", DidDocument.CAPABILITY_INVOCATION));
-        verify(httpClient, times(2)).executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class));
+        verify(httpClient, times(2)).executeAndDeserialize(anyString(), eq("GET"), any(), any(),
+                eq(DidDocument.class), eq(1_048_576));
     }
 
     @Test
@@ -308,13 +311,15 @@ class HttpDidResolverServiceTest {
         HttpDidResolverService resolver = new HttpDidResolverService(httpClient);
         DidDocument document = DidDocument.Builder.newInstance().id(DID)
                 .verificationMethod(List.of(vm(VM_1, key1))).capabilityInvocation(List.of(VM_1)).build();
-        when(httpClient.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+        when(httpClient.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576)))
                 .thenReturn(document);
 
         assertNotNull(resolver.resolvePublicKey(DID, "key-1", DidDocument.CAPABILITY_INVOCATION));
         assertNull(resolver.resolvePublicKey(DID, "forged-kid", DidDocument.CAPABILITY_INVOCATION));
         assertNull(resolver.resolvePublicKey(DID, "forged-kid", DidDocument.CAPABILITY_INVOCATION));
-        verify(httpClient, times(1)).executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class));
+        verify(httpClient, times(1)).executeAndDeserialize(anyString(), eq("GET"), any(), any(),
+                eq(DidDocument.class), eq(1_048_576));
     }
 
     @Test
@@ -323,13 +328,14 @@ class HttpDidResolverServiceTest {
         SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
         HttpDidResolverService resolver = new HttpDidResolverService(client);
         resolver.setMaxRetries(0);
-        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576)))
                 .thenReturn(DidDocument.Builder.newInstance().id(DID).build());
 
         resolver.fetchDidDocumentCached("did:web:localhost%3A8080:connector");
 
         verify(client).executeAndDeserialize(eq("https://localhost:8080/connector/did.json"),
-                eq("GET"), any(), any(), eq(DidDocument.class));
+                eq("GET"), any(), any(), eq(DidDocument.class), eq(1_048_576));
     }
 
     @Test
@@ -338,13 +344,14 @@ class HttpDidResolverServiceTest {
         SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
         HttpDidResolverService resolver = new HttpDidResolverService(client);
         resolver.setMaxRetries(0);
-        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576)))
                 .thenReturn(DidDocument.Builder.newInstance().id("did:web:example.com:org:tenant-a").build());
 
         resolver.fetchDidDocumentCached("did:web:example.com:org:tenant-a");
 
         verify(client).executeAndDeserialize(eq("https://example.com/org/tenant-a/did.json"),
-                eq("GET"), any(), any(), eq(DidDocument.class));
+                eq("GET"), any(), any(), eq(DidDocument.class), eq(1_048_576));
     }
 
     @Test
@@ -353,12 +360,47 @@ class HttpDidResolverServiceTest {
         SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
         HttpDidResolverService resolver = new HttpDidResolverService(client);
         org.springframework.test.util.ReflectionTestUtils.setField(resolver, "allowInsecureHttp", true);
-        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class)))
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576)))
                 .thenReturn(DidDocument.Builder.newInstance().id(DID).build());
 
         resolver.fetchDidDocumentCached("did:web:localhost%3A8080:connector");
 
         verify(client).executeAndDeserialize(eq("http://localhost:8080/connector/did.json"),
-                eq("GET"), any(), any(), eq(DidDocument.class));
+                eq("GET"), any(), any(), eq(DidDocument.class), eq(1_048_576));
+    }
+
+    @Test
+    @DisplayName("DID document URLs remain HTTPS when server TLS is enabled")
+    void didDocumentUrl_httpsWhenServerTlsEnabled() throws Exception {
+        SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
+        HttpDidResolverService resolver = new HttpDidResolverService(client);
+        resolver.setMaxRetries(0);
+        org.springframework.test.util.ReflectionTestUtils.setField(resolver, "allowInsecureHttp", true);
+        org.springframework.test.util.ReflectionTestUtils.setField(resolver, "sslEnabled", true);
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576))).thenReturn(DidDocument.Builder.newInstance().id(DID).build());
+
+        resolver.fetchDidDocumentCached("did:web:localhost%3A8080:connector");
+
+        verify(client).executeAndDeserialize(eq("https://localhost:8080/connector/did.json"),
+                eq("GET"), any(), any(), eq(DidDocument.class), eq(1_048_576));
+    }
+
+    @Test
+    @DisplayName("Fails an oversized DID document without retrying")
+    void oversizedDidDocumentFailsWithoutRetry() throws Exception {
+        SimpleOkHttpRestClient client = mock(SimpleOkHttpRestClient.class);
+        HttpDidResolverService resolver = new HttpDidResolverService(client);
+        resolver.setMaxRetries(2);
+        DcpResponseTooLargeException tooLarge =
+                new DcpResponseTooLargeException("https://example.com/connector/did.json", 1_048_576);
+        when(client.executeAndDeserialize(anyString(), eq("GET"), any(), any(), eq(DidDocument.class),
+                eq(1_048_576))).thenThrow(tooLarge);
+
+        assertSame(tooLarge, assertThrows(DcpResponseTooLargeException.class,
+                () -> resolver.fetchDidDocumentCached(DID)));
+        verify(client, times(1)).executeAndDeserialize(anyString(), eq("GET"), any(), any(),
+                eq(DidDocument.class), eq(1_048_576));
     }
 }
