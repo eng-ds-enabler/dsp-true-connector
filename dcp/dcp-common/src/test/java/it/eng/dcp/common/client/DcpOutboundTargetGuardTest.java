@@ -83,7 +83,11 @@ class DcpOutboundTargetGuardTest {
                     .url("http://127.0.0.1:" + server.getAddress().getPort() + "/")
                     .build();
 
-            assertThrows(IOException.class, () -> client.newCall(request).execute());
+            assertThrows(IOException.class, () -> {
+                try (Response response = client.newCall(request).execute()) {
+                    response.body().bytes();
+                }
+            });
             assertEquals(0, lookups.get());
             assertEquals(0, requests.get());
         } finally {

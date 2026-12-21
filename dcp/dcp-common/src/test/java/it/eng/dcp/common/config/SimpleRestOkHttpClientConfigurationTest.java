@@ -122,7 +122,11 @@ class SimpleRestOkHttpClientConfigurationTest {
                 .url("http://127.0.0.1:" + httpServer.getAddress().getPort() + "/")
                 .build();
 
-        assertThrows(IOException.class, () -> client.newCall(request).execute());
+        assertThrows(IOException.class, () -> {
+            try (Response response = client.newCall(request).execute()) {
+                response.body().bytes();
+            }
+        });
         assertEquals(0, requests.get());
     }
 
