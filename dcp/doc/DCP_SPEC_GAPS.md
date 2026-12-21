@@ -90,6 +90,12 @@ Each item below was re-checked against the code after merging `develop` (Keycloa
 
 These came from a code review of the `dcp` modules and the connector's DCP security integration against the [DCP v1.0.1 specification](https://eclipse-dataspace-dcp.github.io/decentralized-claims-protocol/v1.0.1/). They are not covered by the tables above.
 
+### Ticket status
+
+| Key | Finding | Status |
+|---|---|---|
+| F2 (#509) | Outbound DCP TLS validation and internal-target protection | **Done** (PR [#531](https://github.com/eng-ds-enabler/dsp-true-connector/pull/531)) |
+
 ### Security
 
 | Priority | Finding | Current evidence | Impact / DCP requirement |
