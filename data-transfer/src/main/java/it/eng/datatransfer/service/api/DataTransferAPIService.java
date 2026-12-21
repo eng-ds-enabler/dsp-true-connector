@@ -15,7 +15,6 @@ import it.eng.tools.client.rest.OkHttpRestClient;
 import it.eng.tools.controller.ApiEndpoints;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.event.policyenforcement.ArtifactConsumedEvent;
-import it.eng.tools.model.Artifact;
 import it.eng.tools.model.IConstants;
 import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.s3.properties.S3Properties;
@@ -32,14 +31,12 @@ import jakarta.annotation.PostConstruct;
 import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.tomcat.util.codec.binary.Base64;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -323,22 +320,15 @@ public class DataTransferAPIService {
         if (StringUtils.equals(IConstants.ROLE_PROVIDER, transferProcess.getRole())) {
             address = DataTransferCallback.getConsumerDataTransferStart(transferProcess.getCallbackAddress(), transferProcess.getConsumerPid());
             if (DataTransferFormat.HTTP_PULL.format().equals(transferProcess.getFormat())) {
-                Artifact artifact = artifactTransferService.findArtifact(transferProcess);
-                String artifactURL = switch (artifact.getArtifactType()) {
-                    case FILE ->
+                // Refuses the start with a 404 when the dataset has no artifact.
+                artifactTransferService.findArtifact(transferProcess);
+                String artifactURL;
+                try {
                     // Generate a presigned URL for S3 with 7 days duration, which will be used as the endpoint for the data transfer
-                    {
-                        try {
-                            yield s3ClientService.generateGetPresignedUrl(tenantBucketResolver.resolveBucketName(transferProcess.getTenantId()), transferProcess.getDatasetId(), Duration.ofDays(7L));
-                        } catch (Exception e) {
-                            throw new DataTransferAPIException("The requested artifact is currently not available. Please try again later.");
-                        }
-                    }
-                    case EXTERNAL -> {
-                        String transactionId = Base64.encodeBase64URLSafeString((transferProcess.getConsumerPid() + "|" + transferProcess.getProviderPid()).getBytes(StandardCharsets.UTF_8));
-                        yield DataTransferCallback.getValidCallback(dataTransferProperties.providerCallbackAddress()) + "/artifacts/" + transactionId;
-                    }
-                };
+                    artifactURL = s3ClientService.generateGetPresignedUrl(tenantBucketResolver.resolveBucketName(transferProcess.getTenantId()), transferProcess.getDatasetId(), Duration.ofDays(7L));
+                } catch (Exception e) {
+                    throw new DataTransferAPIException("The requested artifact is currently not available. Please try again later.");
+                }
 
                 EndpointProperty endpointProperty = EndpointProperty.Builder.newInstance()
                         .name("https://w3id.org/edc/v0.0.1/ns/endpoint")

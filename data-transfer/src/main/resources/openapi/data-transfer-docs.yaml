@@ -54,8 +54,8 @@ operations:
     summary: Start a transfer
     description: >-
       Start a transfer process. The provider sends a TransferStartMessage to the consumer; for HTTP_PULL the message
-      includes the provider artifact endpoint (a presigned S3 URL for FILE artifacts or the connector artifact
-      endpoint for EXTERNAL artifacts). A consumer cannot start a transfer that is still REQUESTED. STARTED is
+      includes a presigned S3 URL for the dataset's artifact. A provider HTTP_PULL start is refused with 404 when the
+      dataset has no artifact. A consumer cannot start a transfer that is still REQUESTED. STARTED is
       persisted after the peer acknowledges the message.
   completeTransfer:
     summary: Complete a transfer

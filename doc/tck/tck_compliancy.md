@@ -8,6 +8,26 @@ This profile will use initial_data_tck.json file to load test data, that are man
 Other important notice is that it will load services based on profile, which will rely on provided test data
 (datasets, contract negotiations, agreements, etc.) to initiate next steps of TCK tests.
 
+### S3 objects for seeded datasets
+
+Every dataset artifact is an S3 file whose object key is the dataset ID, and the catalog only lists datasets
+whose object exists in the tenant bucket. The seed files load metadata into MongoDB only, so each TCK
+environment uploads the objects itself before the TCK runs:
+
+- The startup mock-data upload (`InitialDataLoader`) stores `ENG-employee.json` under the key of the single
+  catalog dataset `urn:uuid:fdc45798-a222-4955-8baf-ab7fd66ac4d5`.
+- The 15 contract negotiation datasets `ACN0101`–`ACN0104`, `ACN0201`–`ACN0207` and `ACN0301`–`ACN0304`
+  (tenant `engineering-a`, artifacts `urn:uuid:tck-artifact-<datasetId>`) get their objects from:
+  - the in-repo run (`mvn -pl connector -Ptck verify`): `TCKCompliance` uploads them into the tenant's
+    bucket (`dsp-true-connector-consumer`) before it starts the TCK runtime, deriving the IDs from the
+    same mapping it passes to the TCK;
+  - the `ci/tck` environment: the one-shot `s3-seed` service in `ci/tck/docker-compose.yml` creates the
+    bucket `dsp-engineering` if needed and uploads `connector_tck_resources/ENG-employee.json` under the 15
+    keys. The `tck_compliance.yml` workflow waits for `s3-seed` to exit with 0 before it starts the TCK.
+
+When you add or rename a seeded dataset in `initial_data-tck.json`, update both upload lists, otherwise the
+dataset is filtered out of the catalog and the TCK fails.
+
 ## TCK
 
 ### GitHub Action

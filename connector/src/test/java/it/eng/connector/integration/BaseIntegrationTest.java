@@ -16,6 +16,8 @@ import it.eng.tools.model.IConstants;
 import it.eng.tools.model.Tenant;
 import it.eng.tools.repository.TenantRepository;
 import it.eng.tools.s3.properties.S3Properties;
+import it.eng.tools.s3.service.S3BucketProvisionService;
+import it.eng.tools.s3.service.S3ClientService;
 import it.eng.tools.s3.util.S3Utils;
 import it.eng.tools.serializer.InstantDeserializer;
 import it.eng.tools.serializer.InstantSerializer;
@@ -25,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -37,7 +40,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 import org.wiremock.spring.EnableWireMock;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -83,6 +89,10 @@ public class BaseIntegrationTest {
     protected S3Properties s3Properties;
     @Autowired
     protected TenantRepository tenantRepository;
+    @Autowired
+    private S3ClientService baseS3ClientService;
+    @Autowired
+    private S3BucketProvisionService baseS3BucketProvisionService;
     protected JsonMapper jsonMapper;
 
     protected String createNewId() {
@@ -217,5 +227,39 @@ public class BaseIntegrationTest {
                 S3Utils.ACCESS_KEY, s3Properties.getAccessKey(),
                 S3Utils.SECRET_KEY, s3Properties.getSecretKey()
         );
+    }
+
+    /**
+     * Uploads a small text object under the given key, creating the bucket and its credentials when missing.
+     * Dataset artifacts are S3 objects keyed by the dataset id, and the catalog only lists datasets whose
+     * object exists.
+     *
+     * @param bucketName the target bucket
+     * @param objectKey  the object key, usually a dataset id
+     * @throws Exception if the upload fails
+     */
+    protected void uploadS3Object(String bucketName, String objectKey) throws Exception {
+        baseS3BucketProvisionService.ensureBucketCredentials(bucketName);
+        Map<String, String> destination = Map.of(
+                S3Utils.OBJECT_KEY, objectKey,
+                S3Utils.BUCKET_NAME, bucketName,
+                S3Utils.ENDPOINT_OVERRIDE, s3Properties.getEndpoint(),
+                S3Utils.REGION, s3Properties.getRegion(),
+                S3Utils.ACCESS_KEY, s3Properties.getAccessKey(),
+                S3Utils.SECRET_KEY, s3Properties.getSecretKey());
+        try (InputStream content = new ByteArrayInputStream("data".getBytes(StandardCharsets.UTF_8))) {
+            baseS3ClientService.uploadFile(content, destination, MediaType.TEXT_PLAIN_VALUE,
+                    ContentDisposition.attachment().filename("data.txt").build().toString()).get();
+        }
+    }
+
+    /**
+     * Deletes an object uploaded with {@link #uploadS3Object(String, String)}.
+     *
+     * @param bucketName the bucket
+     * @param objectKey  the object key
+     */
+    protected void deleteS3Object(String bucketName, String objectKey) {
+        baseS3ClientService.deleteFile(bucketName, objectKey);
     }
 }

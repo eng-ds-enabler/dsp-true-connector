@@ -683,7 +683,7 @@ public class DataTransferAPIDownloadDataIT extends BaseIntegrationTest {
         MockMultipartFile mockFile = new MockMultipartFile(FILE_NAME, FILE_NAME, MediaType.TEXT_PLAIN_VALUE, fileContent.getBytes());
         TenantContextHolder.setTenantId(TENANT_ID);
         try {
-            datasetService.saveDataset(mockDataset, mockFile, null, null);
+            datasetService.saveDataset(mockDataset, mockFile);
         } finally {
             TenantContextHolder.clear();
         }

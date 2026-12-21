@@ -1327,13 +1327,6 @@
                       "description": "File for upload",
                       "type": "file",
                       "src": []
-                    },
-                    {
-                      "key": "url",
-                      "value": "https://example.com/dsptc",
-                      "description": "URL for external download",
-                      "type": "text",
-                      "disabled": true
                     }
                   ]
                 },
@@ -1371,13 +1364,6 @@
                       "description": "File for upload",
                       "type": "file",
                       "src": [],
-                      "disabled": true
-                    },
-                    {
-                      "key": "url",
-                      "value": "https://example.com/dsptc",
-                      "description": "URL for external download",
-                      "type": "text",
                       "disabled": true
                     }
                   ]
@@ -3473,12 +3459,6 @@
                           "    var jsonData = pm.response.json();\r",
                           "    pm.expect(jsonData['dspace:state']).to.eq('dspace:REQUESTED');\r",
                           "    pm.collectionVariables.set(\"providerPid\", jsonData[\"dspace:providerPid\"])\r",
-                          "});\r",
-                          "\r",
-                          "pm.test(\"TransactionId\", ()=> {\r",
-                          "    let trId = pm.collectionVariables.get(\"consumerPid\") + \"|\" + pm.collectionVariables.get(\"providerPid\");\r",
-                          "    pm.collectionVariables.set(\"transactionId\", btoa(trId));\r",
-                          "    console.log(pm.collectionVariables.get(\"transactionId\"));\r",
                           "});"
                         ],
                         "type": "text/javascript",
@@ -3687,43 +3667,6 @@
                       "path": [
                         "{{providerPid}}",
                         "termination"
-                      ]
-                    }
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Get test artifact",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Check expected response\", ()=> {\r",
-                          "    pm.response.to.have.status(200);\r",
-                          "    var jsonData = pm.response.json();\r",
-                          "    pm.expect(jsonData['firstName']).to.eq('John');\r",
-                          "    pm.expect(jsonData['lastName']).to.eq('Doe');\r",
-                          "    pm.expect(jsonData['address']).to.eq('591  Franklin Street, Pennsylvania');\r",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "POST",
-                    "header": [],
-                    "url": {
-                      "raw": "{{PROVIDER}}/artifacts/{{transactionId}}/1",
-                      "host": [
-                        "{{PROVIDER}}"
-                      ],
-                      "path": [
-                        "artifacts",
-                        "{{transactionId}}",
-                        "1"
                       ]
                     }
                   },
@@ -4048,7 +3991,6 @@
     {
       "name": "API_FE (Keycloak)",
       "item": [
-        
         {
           "name": "ApplicationProperty",
           "item": [
@@ -4617,13 +4559,6 @@
                       "description": "File for upload",
                       "type": "file",
                       "src": []
-                    },
-                    {
-                      "key": "url",
-                      "value": "https://example.com/dsptc",
-                      "description": "URL for external download",
-                      "type": "text",
-                      "disabled": true
                     }
                   ]
                 },
@@ -4671,13 +4606,6 @@
                       "description": "File for upload",
                       "type": "file",
                       "src": [],
-                      "disabled": true
-                    },
-                    {
-                      "key": "url",
-                      "value": "https://example.com/dsptc",
-                      "description": "URL for external download",
-                      "type": "text",
                       "disabled": true
                     }
                   ]
@@ -7198,12 +7126,6 @@
                           "    var jsonData = pm.response.json();\r",
                           "    pm.expect(jsonData['dspace:state']).to.eq('dspace:REQUESTED');\r",
                           "    pm.collectionVariables.set(\"providerPid\", jsonData[\"dspace:providerPid\"])\r",
-                          "});\r",
-                          "\r",
-                          "pm.test(\"TransactionId\", ()=> {\r",
-                          "    let trId = pm.collectionVariables.get(\"consumerPid\") + \"|\" + pm.collectionVariables.get(\"providerPid\");\r",
-                          "    pm.collectionVariables.set(\"transactionId\", btoa(trId));\r",
-                          "    console.log(pm.collectionVariables.get(\"transactionId\"));\r",
                           "});"
                         ],
                         "type": "text/javascript",
@@ -7452,53 +7374,6 @@
                       "path": [
                         "{{providerPid}}",
                         "termination"
-                      ]
-                    },
-                    "auth": {
-                      "bearer": [
-                        {
-                          "key": "token",
-                          "type": "string",
-                          "value": "{{keycloak_access_token}}"
-                        }
-                      ],
-                      "type": "bearer"
-                    }
-                  },
-                  "response": []
-                },
-                {
-                  "name": "Get test artifact",
-                  "event": [
-                    {
-                      "listen": "test",
-                      "script": {
-                        "exec": [
-                          "pm.test(\"Check expected response\", ()=> {\r",
-                          "    pm.response.to.have.status(200);\r",
-                          "    var jsonData = pm.response.json();\r",
-                          "    pm.expect(jsonData['firstName']).to.eq('John');\r",
-                          "    pm.expect(jsonData['lastName']).to.eq('Doe');\r",
-                          "    pm.expect(jsonData['address']).to.eq('591  Franklin Street, Pennsylvania');\r",
-                          "});"
-                        ],
-                        "type": "text/javascript",
-                        "packages": {}
-                      }
-                    }
-                  ],
-                  "request": {
-                    "method": "POST",
-                    "header": [],
-                    "url": {
-                      "raw": "{{PROVIDER}}/artifacts/{{transactionId}}/1",
-                      "host": [
-                        "{{PROVIDER}}"
-                      ],
-                      "path": [
-                        "artifacts",
-                        "{{transactionId}}",
-                        "1"
                       ]
                     },
                     "auth": {
@@ -7890,10 +7765,6 @@
     },
     {
       "key": "agreementId",
-      "value": ""
-    },
-    {
-      "key": "transactionId",
       "value": ""
     },
     {

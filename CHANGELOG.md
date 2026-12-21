@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Removed
 - SFTP transfer support: the embedded SFTP server and client (`it.eng.datatransfer.ftp`), the `SFTP` value of `DataTransferFormat`, the FTP server start/stop events, the management endpoint `POST /api/transfer`, the `application.ftp.*` properties, the FTP port mappings and volumes in the `ci/docker` and `ci/tck` compose files, and the Apache SSHD (`sshd-core`, `sshd-sftp`, `sshd-scp`, `sshd-cli`) and Apache MINA (`mina-core`) dependencies. No transfer strategy was ever registered for `SFTP`, so no working transfer flow changes. See [D-ARC-010](doc/decisions/architecture/D-ARC-010-s3-only-artifact-storage-and-transfer.md).
+- External-URL artifacts: the `EXTERNAL` value of `ArtifactType`, the `Artifact.authorization` field, the `url` and `authorization` multipart parts of the dataset create and update API (`POST`/`PUT /api/v1/datasets`), and the provider's public `GET /artifacts/{transactionId}` route together with `RestArtifactController`, `RestArtifactService`, `EndpointAvailableFilter`, `AgreementService`, `isDataTransferStarted`, `OkHttpRestClient.downloadData` and `ExternalData`. A dataset artifact is always an S3 file keyed by the dataset ID; an HTTP-PULL start always sends a presigned S3 URL and is still refused with 404 when the dataset has no artifact. Provider-side consumption counting existed only on the removed route; consumer-side policy checks are unchanged. See [D-ARC-010](doc/decisions/architecture/D-ARC-010-s3-only-artifact-storage-and-transfer.md).
+
+### Changed
+- TCK seed data: the 15 contract negotiation datasets (`ACN*`) now have their own FILE artifacts instead of a shared EXTERNAL one, and both TCK environments upload their S3 objects before the TCK runs (`TCKCompliance` in-repo, and a new one-shot `s3-seed` service in `ci/tck/docker-compose.yml` that `tck_compliance.yml` waits for). See `doc/tck/tck_compliancy.md`.
 
 ## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
 

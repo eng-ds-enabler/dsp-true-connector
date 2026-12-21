@@ -75,7 +75,7 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
     private final List<String> savedArtifactIds = new ArrayList<>();
 
     @BeforeEach
-    public void seedTwoTenants() {
+    public void seedTwoTenants() throws Exception {
         savedDataServiceIds.clear();
         savedDistributionIds.clear();
         savedArtifactIds.clear();
@@ -83,8 +83,8 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         ensureTenant(TENANT_A);
         ensureTenant(TENANT_B);
 
-        datasetA = buildAndSaveExternalDataset(TENANT_A);
-        datasetB = buildAndSaveExternalDataset(TENANT_B);
+        datasetA = buildAndSaveDataset(TENANT_A);
+        datasetB = buildAndSaveDataset(TENANT_B);
 
         catalogA = buildAndSaveCatalog(TENANT_A, datasetA);
         catalogB = buildAndSaveCatalog(TENANT_B, datasetB);
@@ -101,9 +101,11 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         }
         if (datasetA != null) {
             datasetRepository.deleteById(datasetA.getId());
+            deleteS3Object(getTenantBucketName(), datasetA.getId());
         }
         if (datasetB != null) {
             datasetRepository.deleteById(datasetB.getId());
+            deleteS3Object(getTenantBucketName(), datasetB.getId());
         }
         savedDistributionIds.forEach(distributionRepository::deleteById);
         savedDataServiceIds.forEach(dataServiceRepository::deleteById);
@@ -203,14 +205,18 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
     }
 
     /**
-     * Creates and persists a dataset with an EXTERNAL artifact, bypassing the S3 file existence
-     * check in {@code CatalogService.getCatalog()}. All @DBRef-referenced entities are saved first
-     * so Spring Data can resolve them when the catalog is loaded.
+     * Creates and persists a dataset with a FILE artifact and uploads its S3 object, so the dataset passes
+     * the S3 file existence check in {@code CatalogService.getCatalog()}. All @DBRef-referenced entities are
+     * saved first so Spring Data can resolve them when the catalog is loaded.
      *
      * @param tenantId the tenant to associate with all created entities
      * @return the saved dataset
+     * @throws Exception if the S3 upload fails
      */
-    private Dataset buildAndSaveExternalDataset(String tenantId) {
+    private Dataset buildAndSaveDataset(String tenantId) throws Exception {
+        String datasetId = createNewId();
+        uploadS3Object(getTenantBucketName(), datasetId);
+
         // Save DataService first to get a database-assigned ID
         DataService savedDataService = dataServiceRepository.save(CatalogMockObjectUtil.createNewDataService(tenantId));
         savedDataServiceIds.add(savedDataService.getId());
@@ -225,18 +231,18 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         Distribution savedDistribution = distributionRepository.save(distribution);
         savedDistributionIds.add(savedDistribution.getId());
 
-        // Save EXTERNAL artifact so @DBRef from Dataset resolves correctly
+        // Save FILE artifact so @DBRef from Dataset resolves correctly
         Artifact savedArtifact = artifactRepository.save(
                 Artifact.Builder.newInstance()
-                        .artifactType(ArtifactType.EXTERNAL)
-                        .filename("external-data.txt")
-                        .value("http://external-data.example.com/" + tenantId)
+                        .artifactType(ArtifactType.FILE)
+                        .filename("data.txt")
+                        .value(datasetId)
                         .build());
         savedArtifactIds.add(savedArtifact.getId());
 
         // Build and save Dataset referencing saved Distribution and Artifact
         Dataset dataset = Dataset.Builder.newInstance()
-                .id(createNewId())
+                .id(datasetId)
                 .hasPolicy(new HashSet<>(Collections.singletonList(CatalogMockObjectUtil.createNewOffer())))
                 .distribution(new HashSet<>(Collections.singletonList(savedDistribution)))
                 .artifact(savedArtifact)
