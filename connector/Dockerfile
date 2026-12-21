@@ -1,6 +1,6 @@
 FROM eclipse-temurin:21-jre-alpine
 
-RUN mkdir -p /home/nobody/ftp && mkdir -p /home/nobody/data/log/tc
+RUN mkdir -p /home/nobody/data/log/tc
 
 WORKDIR /home/nobody
 

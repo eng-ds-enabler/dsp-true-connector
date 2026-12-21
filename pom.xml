@@ -63,10 +63,6 @@
         <testcontainers-keycloak.version>4.1.1</testcontainers-keycloak.version>
         <!-- DSP TCK -->
         <dsp.tck.version>1.0.0-RC5</dsp.tck.version>
-        <!-- Apache SSHD - upgrade to 2.14.0 (latest stable, resolves IDEA vulnerability warnings) -->
-        <sshd.version>2.14.0</sshd.version>
-        <!-- Apache MINA -->
-        <mina.version>2.2.4</mina.version>
         <!-- Commons IO -->
         <commons-io.version>2.14.0</commons-io.version>
     </properties>
@@ -416,35 +412,6 @@
                 <artifactId>dsp-contract-negotiation</artifactId>
                 <version>${dsp.tck.version}</version>
                 <scope>test</scope>
-            </dependency>
-
-            <!-- Apache SSHD -->
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-core</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-sftp</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-scp</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-cli</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-
-            <!-- Apache MINA -->
-            <dependency>
-                <groupId>org.apache.mina</groupId>
-                <artifactId>mina-core</artifactId>
-                <version>${mina.version}</version>
             </dependency>
 
             <!-- Commons IO -->
