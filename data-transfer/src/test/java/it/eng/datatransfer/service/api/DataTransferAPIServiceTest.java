@@ -4,6 +4,7 @@ import org.springframework.data.domain.PageImpl;
 import it.eng.tools.service.TenantContextHolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.eng.datatransfer.exceptions.DataTransferAPIException;
+import it.eng.datatransfer.exceptions.DownloadException;
 import it.eng.datatransfer.exceptions.TransferProcessInvalidStateException;
 import it.eng.datatransfer.model.DataTransferFormat;
 import it.eng.datatransfer.model.DataTransferRequest;
@@ -18,6 +19,7 @@ import it.eng.tools.client.rest.OkHttpRestClient;
 import it.eng.tools.controller.ApiEndpoints;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.event.policyenforcement.ArtifactConsumedEvent;
+import it.eng.tools.model.Artifact;
 import it.eng.tools.model.IConstants;
 import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.s3.service.S3ClientService;
@@ -40,6 +42,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.*;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 
 import java.time.Duration;
 import java.util.*;
@@ -80,6 +83,8 @@ class DataTransferAPIServiceTest {
     private HttpPullTransferStrategy httpPullTransferStrategy;
     @Mock
     private Pageable pageable;
+    @Mock
+    private ArtifactTransferService artifactTransferService;
 
     @Captor
     private ArgumentCaptor<TransferProcess> argCaptorTransferProcess;
@@ -298,6 +303,45 @@ class DataTransferAPIServiceTest {
         verify(transferProcessRepository).save(any(TransferProcess.class));
 
         verifyAuditEvent(AuditEventType.PROTOCOL_TRANSFER_STARTED, null);
+    }
+
+    @Test
+    @DisplayName("Start HTTP-PULL transfer - sends a presigned S3 URL for the dataset as the data address")
+    public void startTransfer_httpPull_sendsPresignedUrl() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        String presignedUrl = "http://s3.example/bucket/" + DataTransferMockObjectUtil.DATASET_ID + "?X-Amz-Signature=abc";
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(artifactTransferService.findArtifact(httpPullRequested)).thenReturn(mock(Artifact.class));
+        when(tenantBucketResolver.resolveBucketName(DataTransferMockObjectUtil.TENANT_ID)).thenReturn("tenant-bucket");
+        when(s3ClientService.generateGetPresignedUrl("tenant-bucket", DataTransferMockObjectUtil.DATASET_ID, Duration.ofDays(7L)))
+                .thenReturn(presignedUrl);
+        when(okHttpRestClient.sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class))).thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(true);
+
+        apiService.startTransfer(httpPullRequested.getId());
+
+        ArgumentCaptor<JsonNode> startMessage = ArgumentCaptor.forClass(JsonNode.class);
+        verify(okHttpRestClient).sendRequestProtocol(any(String.class), startMessage.capture(), any(Supplier.class));
+        assertTrue(startMessage.getValue().toString().contains(presignedUrl));
+        verify(transferProcessRepository).save(argCaptorTransferProcess.capture());
+        assertEquals(presignedUrl, argCaptorTransferProcess.getValue().getDataAddress().getEndpoint());
+    }
+
+    @Test
+    @DisplayName("Start HTTP-PULL transfer failed - dataset has no artifact: 404 and no TransferStartMessage")
+    public void startTransfer_httpPull_noArtifact() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(artifactTransferService.findArtifact(httpPullRequested))
+                .thenThrow(new DownloadException("No such data exists", HttpStatus.NOT_FOUND));
+
+        DownloadException exception = assertThrows(DownloadException.class,
+                () -> apiService.startTransfer(httpPullRequested.getId()));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getHttpStatus());
+        verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
+        verify(s3ClientService, never()).generateGetPresignedUrl(anyString(), anyString(), any(Duration.class));
+        verify(transferProcessRepository, never()).save(any(TransferProcess.class));
     }
 
     @Test
@@ -928,5 +972,20 @@ class DataTransferAPIServiceTest {
         verify(transferProcessRepository, never()).findById(anyString());
         verify(transferProcessRepository, never()).save(any(TransferProcess.class));
         verifyNoInteractions(okHttpRestClient, s3ClientService, transferStrategyFactory);
+    }
+
+    private TransferProcess providerHttpPullRequested() {
+        return TransferProcess.Builder.newInstance()
+                .id("urn:uuid:" + UUID.randomUUID())
+                .consumerPid(DataTransferMockObjectUtil.CONSUMER_PID)
+                .providerPid(DataTransferMockObjectUtil.PROVIDER_PID)
+                .agreementId(DataTransferMockObjectUtil.AGREEMENT_ID)
+                .callbackAddress(DataTransferMockObjectUtil.CALLBACK_ADDRESS)
+                .datasetId(DataTransferMockObjectUtil.DATASET_ID)
+                .format(DataTransferFormat.HTTP_PULL.format())
+                .role(IConstants.ROLE_PROVIDER)
+                .tenantId(DataTransferMockObjectUtil.TENANT_ID)
+                .state(TransferState.REQUESTED)
+                .build();
     }
 }

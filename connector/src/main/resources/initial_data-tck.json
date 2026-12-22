@@ -238,7 +238,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0101"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -292,7 +292,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0102"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -346,7 +346,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0103"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -400,7 +400,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0104"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -454,7 +454,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0201"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -508,7 +508,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0202"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -562,7 +562,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0203"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -616,7 +616,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0204"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -670,7 +670,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0205"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -724,7 +724,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0206"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -778,7 +778,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0207"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -832,7 +832,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0301"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -886,7 +886,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0302"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -940,7 +940,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0303"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -994,7 +994,7 @@
       ],
       "artifact": {
         "$ref": "artifacts",
-        "$id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8"
+        "$id": "urn:uuid:tck-artifact-ACN0304"
       },
       "createdBy": "admin@mail.com",
       "lastModifiedBy": "admin@mail.com",
@@ -1087,9 +1087,276 @@
       "_class": "it.eng.tools.model.Artifact"
     },
     {
-      "_id": "urn:uuid:fdc45798-external-4955-8baf-vc3gh22qh3j8",
-      "artifactType": "EXTERNAL",
-      "value": "http://example.com/ENG employee.json",
+      "_id": "urn:uuid:tck-artifact-ACN0101",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0101",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0102",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0102",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0103",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0103",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0104",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0104",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0201",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0201",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0202",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0202",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0203",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0203",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0204",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0204",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0205",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0205",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0206",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0206",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0207",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0207",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0301",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0301",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0302",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0302",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0303",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0303",
+      "contentType": "application/json",
+      "created": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2024-12-10T16:04:59.358Z"
+      },
+      "createdBy": "admin@mail.com",
+      "lastModifiedBy": "admin@mail.com",
+      "version": {
+        "$numberLong": "0"
+      },
+      "_class": "it.eng.tools.model.Artifact"
+    },
+    {
+      "_id": "urn:uuid:tck-artifact-ACN0304",
+      "artifactType": "FILE",
+      "filename": "ENG employee.json",
+      "value": "ACN0304",
       "contentType": "application/json",
       "created": {
         "$date": "2024-12-10T16:04:59.358Z"

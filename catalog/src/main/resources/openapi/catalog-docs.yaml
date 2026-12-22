@@ -4,7 +4,7 @@ tags:
     description: Manage the provider catalog and its relationships to datasets, distributions, and data services.
   DatasetAPIController:
     name: Dataset
-    description: Manage DCAT datasets, their policies and distributions, and their associated file or external artifacts.
+    description: Manage DCAT datasets, their policies and distributions, and their associated S3 file artifacts.
   DistributionAPIController:
     name: Distribution
     description: Manage DCAT distributions that describe how a dataset is made available through a data service.
@@ -28,7 +28,7 @@ operations:
     summary: Retrieve a catalog
     description: >-
       Return catalog title, description, keywords, themes, participant ID, and linked datasets, distributions,
-      and data services. The catalog management lookup omits FILE datasets whose S3 object is not present; the
+      and data services. The catalog management lookup omits datasets whose S3 object is not present; the
       proxy lookup forwards the request to the provider named by the Forward-To field.
   ProxyAPIController.getCatalog:
     controllerName: ProxyAPIController
@@ -70,20 +70,19 @@ operations:
       Forwarded formats request: forwarded-formats
   getArtifactFromDataset:
     summary: Retrieve a dataset artifact
-    description: Return artifact metadata associated with the dataset. FILE artifacts are stored in S3 using the dataset ID as the object key; EXTERNAL artifacts refer to an external URL.
+    description: Return artifact metadata associated with the dataset. Artifacts are S3 files stored using the dataset ID as the object key.
   saveDataset:
     summary: Create a dataset
     description: >-
-      Create a DCAT dataset using the required dataset multipart field. Supply an optional file part for a FILE
-      artifact, or a URL part and optional authorization part for an EXTERNAL artifact. A FILE object is stored
-      in S3 with the dataset ID as its key.
+      Create a DCAT dataset using the required dataset multipart field and a file part for its artifact. The
+      file is stored in S3 with the dataset ID as its key; a request without a file is rejected.
     requestExamples:
       Dataset: dataset
   updateDataset:
     summary: Update a dataset
     description: >-
-      Update the dataset identified by ID. The optional dataset multipart field changes DCAT metadata; optional
-      file, URL, and authorization parts update the artifact. FILE artifacts use the dataset ID as the S3 object key.
+      Update the dataset identified by ID. The optional dataset multipart field changes DCAT metadata; the
+      optional file part replaces the artifact, which is stored in S3 with the dataset ID as its key.
     requestExamples:
       Dataset: dataset
   deleteDataset:

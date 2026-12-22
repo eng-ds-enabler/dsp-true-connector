@@ -1,31 +1,12 @@
 package it.eng.connector.configuration;
 
 import it.eng.connector.filter.ApiTenantContextFilter;
-import it.eng.datatransfer.filter.EndpointAvailableFilter;
-import it.eng.datatransfer.service.AgreementService;
-import it.eng.datatransfer.service.TransferProcessStrategy;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class FilterRegistrationConfig {
-
-    public final AgreementService agreementService;
-    private final TransferProcessStrategy dataTransferService;
-
-    public FilterRegistrationConfig(AgreementService agreementService, TransferProcessStrategy dataTransferService) {
-        this.agreementService = agreementService;
-        this.dataTransferService = dataTransferService;
-    }
-
-    @Bean
-    FilterRegistrationBean<EndpointAvailableFilter> endpointAvailableFilter() {
-        FilterRegistrationBean<EndpointAvailableFilter> registrationBean = new FilterRegistrationBean<>();
-        registrationBean.setFilter(new EndpointAvailableFilter(agreementService, dataTransferService));
-        registrationBean.addUrlPatterns("/artifacts/*");
-        return registrationBean;
-    }
 
     /**
      * Prevents Spring Boot from auto-registering {@link ApiTenantContextFilter} as a global servlet filter.

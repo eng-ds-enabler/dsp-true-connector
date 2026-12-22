@@ -64,13 +64,15 @@ public class ArtifactAPIIT extends BaseIntegrationTest {
     @DisplayName("Artifact API - get")
     @WithUserDetails(TestUtil.API_USER)
     public void getArtifact() throws Exception {
-        Artifact artifactExternal = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
+        Artifact artifactSecondFile = Artifact.Builder.newInstance()
+                .artifactType(ArtifactType.FILE)
+                .contentType(MediaType.APPLICATION_JSON.getType())
                 .createdBy(CatalogMockObjectUtil.CREATOR)
                 .created(CatalogMockObjectUtil.NOW)
                 .lastModifiedDate(CatalogMockObjectUtil.NOW)
                 .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/employees")
+                .filename("Employees-2.txt")
+                .value(new ObjectId().toHexString())
                 .build();
 
         Artifact artifactFile = Artifact.Builder.newInstance()
@@ -85,19 +87,21 @@ public class ArtifactAPIIT extends BaseIntegrationTest {
                 .build();
 
         Artifact artifactOtherTenant = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
+                .artifactType(ArtifactType.FILE)
+                .contentType(MediaType.APPLICATION_JSON.getType())
                 .createdBy(CatalogMockObjectUtil.CREATOR)
                 .created(CatalogMockObjectUtil.NOW)
                 .lastModifiedDate(CatalogMockObjectUtil.NOW)
                 .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/other-tenant")
+                .filename("OtherTenant.txt")
+                .value(new ObjectId().toHexString())
                 .build();
 
         artifactRepository.save(artifactFile);
-        artifactRepository.save(artifactExternal);
+        artifactRepository.save(artifactSecondFile);
         artifactRepository.save(artifactOtherTenant);
         datasetRepository.save(datasetWithArtifact(artifactFile, USER_TENANT));
-        datasetRepository.save(datasetWithArtifact(artifactExternal, USER_TENANT));
+        datasetRepository.save(datasetWithArtifact(artifactSecondFile, USER_TENANT));
         datasetRepository.save(datasetWithArtifact(artifactOtherTenant, OTHER_TENANT));
 
         TypeReference<GenericApiResponse<List<Artifact>>> typeRef = new TypeReference<GenericApiResponse<List<Artifact>>>() {

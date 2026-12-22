@@ -3,7 +3,6 @@ package it.eng.tools.client.rest;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.internal.InternalCallTokenIssuer;
-import it.eng.tools.model.ExternalData;
 import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.service.TenantContextHolder;
 import it.eng.tools.util.CredentialUtils;
@@ -36,7 +35,6 @@ public class OkHttpRestClient {
 	private final OkHttpClient okHttpClient;
 	private final CredentialUtils credentialUtils;
 	private final InternalCallTokenIssuer internalCallTokenIssuer;
-	private static final String ATTACHMENT_FILENAME = "attachment;filename=";
 
 	/**
 	 * Creates the client.
@@ -233,45 +231,6 @@ public class OkHttpRestClient {
 		}
 	}
 	
-	/**
-	 * Sends GET request to download data.
-	 * @param targetAddress request address
-	 * @param authorization full authorization header e.g. Bearer token
-	 * @return GenericApiResponse
-	 */
-	public GenericApiResponse<ExternalData> downloadData(String targetAddress, String authorization) {
-		Request.Builder requestBuilder = new Request.Builder()
-				.url(targetAddress);
-		if(StringUtils.isNotBlank(authorization)) {
-			requestBuilder.addHeader(HttpHeaders.AUTHORIZATION, authorization);
-		}
-		Request request = requestBuilder.build();
-        log.info("Sending request using address: {}", targetAddress);
-		try (Response response = okHttpClient.newCall(request).execute()) {
-			int code = response.code();
-			log.info("Status {}", code);
-			if(response.isSuccessful()) { // code in 200..299
-				ExternalData externalData = new ExternalData();
-                if (response.body() != null) {
-                    externalData.setData(response.body().bytes());
-					externalData.setContentType(response.body().contentType());
-				}
-
-				String contentDisposition = response.header(HttpHeaders.CONTENT_DISPOSITION);
-				if (contentDisposition == null) {
-				    contentDisposition = ATTACHMENT_FILENAME + targetAddress.substring(targetAddress.lastIndexOf('/') + 1);
-				}
-				externalData.setContentDisposition(contentDisposition);
-				return GenericApiResponse.success(externalData, "Response received from " + targetAddress);
-			} else {
-				return GenericApiResponse.error(response.message());
-			}
-        } catch (IOException e) {
-			log.error(e.getLocalizedMessage());
-			return GenericApiResponse.error(e.getLocalizedMessage());
-        }
-	}
-
 	/**
 	 * Sends an internal (loopback) request to {@code /internal/**} of this connector.
 	 *

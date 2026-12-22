@@ -7,9 +7,6 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.github.tomakehurst.wiremock.WireMockServer;
-import com.github.tomakehurst.wiremock.client.WireMock;
-import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import it.eng.catalog.model.Catalog;
 import it.eng.catalog.model.Dataset;
 import it.eng.catalog.model.Distribution;
@@ -28,8 +25,6 @@ import it.eng.negotiation.model.ContractNegotiationState;
 import it.eng.negotiation.repository.ContractNegotiationRepository;
 import it.eng.negotiation.serializer.NegotiationSerializer;
 import it.eng.tools.controller.ApiEndpoints;
-import it.eng.tools.model.Artifact;
-import it.eng.tools.model.ArtifactType;
 import it.eng.tools.model.Tenant;
 import it.eng.tools.repository.ArtifactRepository;
 import it.eng.tools.response.GenericApiResponse;
@@ -43,7 +38,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.codec.binary.Base64;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -88,18 +82,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       the agreement over its own {@code /internal} before it downloads</li>
  * </ol>
  *
- * <p>Two artifacts cover the two download paths. A FILE artifact is downloaded from a presigned URL of the
- * provider's S3 storage, and both sides reach {@code COMPLETED}; the provider does not enforce the agreement
- * on that path. An EXTERNAL artifact is downloaded from the provider's {@code /artifacts/{transactionId}}
- * route, where the provider enforces the agreement over {@code /internal}; see
- * {@link #externalArtifactIsServedAfterInternalEnforcement()} for the one step the test performs itself.
+ * <p>The artifact is a FILE in the provider's S3 storage. The consumer downloads it from a presigned URL, and
+ * both sides reach {@code COMPLETED}; the provider does not enforce the agreement on that path.
  *
  * <p>Protocol calls carry the mode's real connector token, loopback calls carry the real internal-call token,
- * and both are checked by the receiving instance's real security chains. Only the external data source of the
- * EXTERNAL artifact is a stub (WireMock). Each instance gets a test-only servlet filter that records method,
- * path, status, TCP peer and the {@code iss}, {@code azp} and role claims of the bearer token of every request
- * it receives (never the token itself), so the test can assert which zone handled each step and with which
- * token.
+ * and both are checked by the receiving instance's real security chains. Each instance gets a test-only
+ * servlet filter that records method, path, status, TCP peer and the {@code iss}, {@code azp} and role claims
+ * of the bearer token of every request it receives (never the token itself), so the test can assert which zone
+ * handled each step and with which token.
  *
  * <p>Subclasses supply the authentication mode: its properties, the consumer API token, and mode-specific
  * assertions on the recorded protocol tokens and on the outbound token cache.
@@ -130,13 +120,9 @@ abstract class ConnectorToConnectorFlowSupport {
             .build();
 
     private static final String FORWARD_TO = "Forward-To";
-    private static final String EXTERNAL_DATA_PATH = "/external-data";
 
     private static GenericContainer<?> providerS3Storage;
-    /** Serves the data of the EXTERNAL artifact, which the provider fetches when the consumer downloads it. */
-    private static WireMockServer externalDataServer;
     private static String fileDatasetId;
-    private static String externalDatasetId;
     private static GenericContainer<?> consumerS3Storage;
 
     /** The consumer instance. */
@@ -218,12 +204,6 @@ abstract class ConnectorToConnectorFlowSupport {
     protected static void startInstances(String modeLabel, int consumerPort, int providerPort,
                                          Map<String, String> modeProperties,
                                          Supplier<BeanPostProcessor> postProcessors) {
-        externalDataServer = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
-        externalDataServer.start();
-        externalDataServer.stubFor(WireMock.get(EXTERNAL_DATA_PATH).willReturn(WireMock.aResponse()
-                .withStatus(200)
-                .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_PLAIN_VALUE)
-                .withBody(ARTIFACT_CONTENT)));
         providerS3Storage = rustfs(PROVIDER_S3_ACCESS_KEY, PROVIDER_S3_SECRET_KEY);
         consumerS3Storage = rustfs(CONSUMER_S3_ACCESS_KEY, CONSUMER_S3_SECRET_KEY);
         providerS3Storage.start();
@@ -252,9 +232,6 @@ abstract class ConnectorToConnectorFlowSupport {
         }
         if (providerS3Storage != null) {
             providerS3Storage.stop();
-        }
-        if (externalDataServer != null) {
-            externalDataServer.stop();
         }
     }
 
@@ -291,7 +268,7 @@ abstract class ConnectorToConnectorFlowSupport {
                 JSON_MAPPER.writeValueAsString(Map.of(FORWARD_TO, provider.protocolUrl())), apiToken);
         assertThat(catalogResponse.statusCode()).as("catalog request: %s", catalogResponse.body()).isEqualTo(200);
         assertThat(JSON_MAPPER.readTree(catalogResponse.body()).path("success").asBoolean()).isTrue();
-        assertThat(catalogResponse.body()).contains(fileDatasetId, externalDatasetId);
+        assertThat(catalogResponse.body()).contains(fileDatasetId);
 
         HttpResponse<String> formatsResponse = postToConsumer(
                 ApiEndpoints.PROXY_V1 + "/datasets/" + fileDatasetId + "/formats",
@@ -315,57 +292,6 @@ abstract class ConnectorToConnectorFlowSupport {
                 "GET " + ApiEndpoints.INTERNAL_DATASETS_V1 + "/" + fileDatasetId + "/artifact");
         // The consumer enforces the agreement before it downloads.
         assertInternalCalls(consumer, "POST " + ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce");
-        assertOutboundTokenCache(consumer);
-        assertOutboundTokenCache(provider);
-    }
-
-    /**
-     * Negotiates and starts the transfer of a dataset whose artifact is EXTERNAL, then downloads it from the
-     * provider's {@code /artifacts/{transactionId}} route, where the provider enforces the agreement and looks
-     * the artifact up over {@code /internal} before it fetches the external data.
-     *
-     * <p>The consumer's own automatic download is not used for that step: for an EXTERNAL artifact the
-     * provider announces {@code <tenant callback>/artifacts/{transactionId}}, a tenant-prefixed address that
-     * no controller serves (the route is mapped on {@code /artifacts/{transactionId}} only), so it gets 404
-     * in every authentication mode. The test sends the download request to the mapped route itself, without
-     * credentials, as the consumer's HTTP pull does.
-     */
-    @Test
-    @DisplayName("Negotiation and transfer of an EXTERNAL artifact: provider enforces the agreement over /internal")
-    void externalArtifactIsServedAfterInternalEnforcement() throws Exception {
-        Dataset dataset = providerDataset(externalDatasetId);
-        String apiToken = consumerApiToken();
-
-        String agreementId = negotiate(dataset, apiToken);
-        TransferProcess initializedTp = poll("consumer transfer process INITIALIZED",
-                () -> consumer.bean(TransferProcessRepository.class).findByAgreementId(agreementId));
-        HttpResponse<String> transferResponse = postToConsumer(ApiEndpoints.TRANSFER_DATATRANSFER_V1,
-                JSON_MAPPER.writeValueAsString(Map.of("transferProcessId", initializedTp.getId(), "format", PULL_FORMAT)),
-                apiToken);
-        assertThat(transferResponse.statusCode()).as("transfer request: %s", transferResponse.body()).isEqualTo(200);
-        TransferProcess providerTp = poll("provider transfer STARTED",
-                () -> provider.bean(TransferProcessRepository.class).findByAgreementId(agreementId)
-                        .filter(tp -> tp.getState() == TransferState.STARTED));
-        String enforcePath = "POST " + ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce";
-        // The consumer enforces the agreement over its /internal before its (failing) download attempt.
-        poll("consumer agreement enforcement", () -> consumer.callsTo("/internal/").stream()
-                .filter(call -> enforcePath.equals(call.method() + " " + call.path())).findFirst());
-
-        String transactionId = Base64.encodeBase64URLSafeString(
-                (providerTp.getConsumerPid() + "|" + providerTp.getProviderPid()).getBytes(StandardCharsets.UTF_8));
-        HttpResponse<String> download = HTTP_CLIENT.send(HttpRequest.newBuilder()
-                        .uri(URI.create(provider.baseUrl() + "/artifacts/" + transactionId)).GET().build(),
-                HttpResponse.BodyHandlers.ofString());
-        assertThat(download.statusCode()).as("artifact download: %s", download.body()).isEqualTo(200);
-        assertThat(download.body()).isEqualTo(ARTIFACT_CONTENT);
-        assertThat(externalDataServer.getAllServeEvents()).as("provider fetched the external data").isNotEmpty();
-
-        assertProtocolCalls();
-        assertInternalCalls(provider, "POST " + ApiEndpoints.INTERNAL_OFFERS_V1 + "/validate",
-                "GET " + ApiEndpoints.INTERNAL_DATASETS_V1 + "/" + externalDatasetId + "/formats",
-                enforcePath,
-                "GET " + ApiEndpoints.INTERNAL_DATASETS_V1 + "/" + externalDatasetId + "/artifact");
-        assertInternalCalls(consumer, enforcePath);
         assertOutboundTokenCache(consumer);
         assertOutboundTokenCache(provider);
     }
@@ -434,9 +360,7 @@ abstract class ConnectorToConnectorFlowSupport {
     // route (the provider can send the agreement before the consumer has stored its negotiation) and a 400
     // on the verification route (the consumer can verify before the provider has saved AGREED).
     private void assertProtocolCalls() {
-        List<RecordedCall> providerProtocol = provider.callsTo("/" + TENANT_ID + "/").stream()
-                .filter(call -> !call.path().startsWith("/" + TENANT_ID + "/artifacts/"))
-                .toList();
+        List<RecordedCall> providerProtocol = provider.callsTo("/" + TENANT_ID + "/");
         List<RecordedCall> consumerProtocol = consumer.callsTo("/" + TENANT_ID + "/consumer/");
         assertThat(providerProtocol).extracting(RecordedCall::path).contains(
                 "/" + TENANT_ID + "/negotiations/request", "/" + TENANT_ID + "/transfers/request");
@@ -625,40 +549,21 @@ abstract class ConnectorToConnectorFlowSupport {
                 issuer, authorizedParty, roles, realmRoles, claimNames);
     }
 
-    // Stores a catalog with two datasets of tenant engineering-a: one with a FILE artifact uploaded to the
-    // provider's S3 (as the automatic negotiation and transfer ITs do) and one with an EXTERNAL artifact served
-    // by the external data server.
+    // Stores a catalog with a dataset of tenant engineering-a whose FILE artifact is uploaded to the provider's
+    // S3, as the automatic negotiation and transfer ITs do.
     private static void populateCatalog(Instance instance) {
         Catalog catalog = CatalogMockObjectUtil.createNewCatalog(TENANT_ID);
         Dataset dataset = catalog.getDataset().stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("No dataset in catalog"));
-        Dataset externalTemplate = CatalogMockObjectUtil.createNewDataset(TENANT_ID);
-        Artifact externalArtifact = Artifact.Builder.newInstance()
-                .id("urn:uuid:" + UUID.randomUUID())
-                .artifactType(ArtifactType.EXTERNAL)
-                .value(externalDataServer.baseUrl() + EXTERNAL_DATA_PATH)
-                .createdBy("admin@mail.com")
-                .lastModifiedBy("admin@mail.com")
-                .build();
-        Dataset externalDataset = externalTemplate.updateInstance(Dataset.Builder.newInstance()
-                .hasPolicy(externalTemplate.getHasPolicy())
-                .distribution(externalTemplate.getDistribution())
-                .artifact(externalArtifact)
-                .build());
-        catalog.getDataset().add(externalDataset);
         fileDatasetId = dataset.getId();
-        externalDatasetId = externalDataset.getId();
 
         instance.bean(CatalogRepository.class).save(catalog);
         instance.bean(DatasetRepository.class).saveAll(catalog.getDataset());
-        List<Distribution> distributions = new ArrayList<>(catalog.getDistribution());
-        distributions.addAll(externalDataset.getDistribution());
-        distributions.stream().map(Distribution::getAccessService).filter(Objects::nonNull)
+        catalog.getDistribution().stream().map(Distribution::getAccessService).filter(Objects::nonNull)
                 .forEach(instance.bean(DataServiceRepository.class)::save);
-        instance.bean(DistributionRepository.class).saveAll(distributions);
+        instance.bean(DistributionRepository.class).saveAll(catalog.getDistribution());
         instance.bean(DataServiceRepository.class).saveAll(catalog.getService());
         instance.bean(ArtifactRepository.class).save(dataset.getArtifact());
-        instance.bean(ArtifactRepository.class).save(externalArtifact);
         S3Properties s3Properties = instance.bean(S3Properties.class);
         Map<String, String> destination = Map.of(
                 S3Utils.OBJECT_KEY, dataset.getId(),
@@ -685,6 +590,6 @@ abstract class ConnectorToConnectorFlowSupport {
         if (lastFailure != null) {
             throw new IllegalStateException("Failed to upload the provider artifact", lastFailure);
         }
-        log.info("Provider catalog stored, datasets {} (FILE) and {} (EXTERNAL)", fileDatasetId, externalDatasetId);
+        log.info("Provider catalog stored, dataset {} (FILE)", fileDatasetId);
     }
 }

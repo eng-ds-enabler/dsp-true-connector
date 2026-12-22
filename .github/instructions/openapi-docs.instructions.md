@@ -45,9 +45,9 @@ including JSON-LD examples, `ROLE_CONNECTOR` requirements, and protocol error re
 | `data-transfer` | `ProviderDataTransferController`, `ConsumerDataTransferCallbackController` |
 
 **Brief documentation** provides a tag description and concise operation summaries for:
-`OfferAPIController`, `ArtifactAPIController`, `ProxyAPIController`, `RestArtifactController`,
-`AuditEventController`, `ApplicationPropertiesAPIController`, `DashboardMetricsController`,
-`DSpaceVersionController`, and `AuthController`.
+`OfferAPIController`, `ArtifactAPIController`, `ProxyAPIController`, `AuditEventController`,
+`ApplicationPropertiesAPIController`, `DashboardMetricsController`, `DSpaceVersionController`, and
+`AuthController`.
 
 ## Request and response examples
 
