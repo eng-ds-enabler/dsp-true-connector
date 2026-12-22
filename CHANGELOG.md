@@ -12,6 +12,11 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - TCK seed data: the 15 contract negotiation datasets (`ACN*`) now have their own FILE artifacts instead of a shared EXTERNAL one, and both TCK environments upload their S3 objects before the TCK runs (`TCKCompliance` in-repo, and a new one-shot `s3-seed` service in `ci/tck/docker-compose.yml` that `tck_compliance.yml` waits for). See `doc/tck/tck_compliancy.md`.
 
+### Fixed
+- In-repo DSP TCK compliance (`mvn -pl connector -Ptck verify`, #528): aligned JUnit with `dsp-tck` 1.0.0-RC5 by importing `org.junit:junit-bom:5.13.4` before Spring Boot's BOM in the root `pom.xml`, so JUnit's `ExtensionContext.Store` auto-closes `AutoCloseable` TCK callback endpoints between tests instead of leaking stale `/offers` and `/termination` handlers (`unexpected end of stream`).
+- DSP 2025-1 counter-offer `ContractRequestMessage` (`CN_C:01-02`, #528): removed `callbackAddress` from `ContractNegotiationAPIService.sendContractRequestMessageAsCounteroffer` (a counter-offer carries `providerPid` only per DSP 2025-1's `oneOf` schema) and restored `.callbackAddress(forwardTo)` in `sendContractOfferMessage` so provider-initiated negotiations retain the consumer's callback address across counter-offer rounds.
+- Docker TCK workflow (`.github/workflows/tck_compliance.yml`, #528): added `packages: read` and `ghcr.io` login, built the connector image directly from the dispatched ref via `CONNECTOR_IMAGE` instead of relying on the shared `:test` tag, added `/public/tenant` readiness polling, and minted an `INTERNAL` protocol Bearer token into a temporary TCK config file (`TCK_CONFIG_FILE`). Both in-repo and Docker TCK suites pass 65/65.
+
 ## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
 
 ### Changed

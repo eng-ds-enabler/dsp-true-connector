@@ -63,6 +63,9 @@
         <testcontainers-keycloak.version>4.1.1</testcontainers-keycloak.version>
         <!-- DSP TCK -->
         <dsp.tck.version>1.0.0-RC5</dsp.tck.version>
+        <!-- JUnit 5 - override Boot BOM (5.12.x) to match dsp-tck 1.0.0-RC5, which relies on JUnit 5.13
+             closing AutoCloseable resources (e.g. DefaultCallbackEndpoint) in ExtensionContext.Store -->
+        <junit.version>5.13.4</junit.version>
         <!-- Commons IO -->
         <commons-io.version>2.14.0</commons-io.version>
     </properties>
@@ -77,6 +80,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Must appear before spring-boot-starter-parent so JUnit 5.13.4 wins BOM mediation -->
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter-parent</artifactId>

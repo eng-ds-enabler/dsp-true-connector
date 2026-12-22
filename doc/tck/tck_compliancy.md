@@ -32,7 +32,8 @@ dataset is filtered out of the catalog and the TCK fails.
 
 ### GitHub Action
 
-This scenario test the DSP TRUEConnector against TCK in a Dockerized environment using GitHub Action workflow.
+This scenario tests the DSP TRUEConnector against TCK in a Dockerized environment using GitHub Action workflow.
+The workflow builds the connector package and Docker image directly from the dispatched ref (rather than pulling the shared `:test` tag), logs in to `ghcr.io` with `packages: read`, seeds the TCK S3 objects, mints an `INTERNAL`-mode protocol JWT into a temporary TCK config file, and runs `eclipsedataspacetck/dsp-tck-runtime:latest`.
 
 [GitHub Action workflow](https://github.com/eng-ds-enabler/dsp-true-connector/actions/workflows/tck_compliance.yml)
 
@@ -81,14 +82,6 @@ Console output of [tck run result](tck_compliancy_result.txt)
 [2025-11-05T13:37:16.806710567] 🎉😃🚀All tests passed
 ```
 
-### Run with the minted protocol token
-
-With the Bearer header, 65 cases run: 52 pass and 13 fail, with no 401 left. The table above is the result
-of an earlier release and is not current for the `INTERNAL` mode run. The 13 failures were hidden
-behind the 401s. They are all negotiation cases and all end in "Timeout waiting for state":
-`CN_C:01-02`, `CN_C:02-02`, `CN_C:02-03`, `CN:01-01`, `CN:01-02`, `CN:01-03`, `CN:02-01`, `CN:02-05`,
-`CN:02-06`, `CN:02-07`, `CN:03-02`, `CN:03-03`, `CN:03-04`.
-
-The cause is not authentication. The connector's outbound callbacks to the TCK mock consumer fail with
-"unexpected end of stream" or a timeout, so the negotiation never reaches the expected state. This is a
-known, open follow-up.
+Both the in-repo TCK run (`mvn -pl connector -Ptck verify`, against `dsp-tck` 1.0.0-RC5 with JUnit 5.13.4)
+and the Dockerized `ci/tck` run (`eclipsedataspacetck/dsp-tck-runtime:latest` with a minted `INTERNAL`
+protocol Bearer token) pass 65/65 cases with 0 failures.

@@ -62,7 +62,7 @@ services:
         done
 
   dsp-tc-connector:
-    image: ghcr.io/eng-ds-enabler/dsp-true-connector:test
+    image: ${CONNECTOR_IMAGE:-ghcr.io/eng-ds-enabler/dsp-true-connector:test}
     deploy:
       resources:
         limits:
