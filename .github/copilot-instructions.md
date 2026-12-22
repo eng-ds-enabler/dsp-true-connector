@@ -160,4 +160,4 @@
 - `README.md` gives the module map and environment requirements.
 - `doc/development_procedure.md` defines the team’s expected build/test flow; use `mvn clean verify` as the default validation command.
 - `catalog/doc/catalog.md`, `negotiation/doc/model.md`, and `data-transfer/doc/data-transfer.md` are the best starting points for the three business modules.
-- `KEYCLOAK_INTEGRATION_COMPLETE_SUMMARY.md` and `doc/security.md` are the best starting points for security/authentication changes.
+- `doc/security.md` and `doc/keycloak-authentication-internals.md` are the best starting points for security/authentication changes.

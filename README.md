@@ -57,7 +57,7 @@ Project is structured as multi-module maven project:
 ## Documentation
 
 ### Getting Started
-- **[Keycloak Integration Complete Summary](KEYCLOAK_INTEGRATION_COMPLETE_SUMMARY.md)** - ⭐ **NEW** Comprehensive Keycloak integration overview
+- **[Keycloak Authentication Internals](doc/keycloak-authentication-internals.md)** - Code-level Keycloak JWT validation and filter chain guide
 - [Development Procedure](doc/development_procedure.md) - Setup and coding guidelines
 - [Dashboard Metrics API](doc/dashboard-metrics.md) - Admin dashboard metrics endpoints and query contract
 - [Keycloak Setup Guide](doc/keycloak.md) - OAuth2/OIDC authentication setup
