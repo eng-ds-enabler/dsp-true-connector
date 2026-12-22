@@ -114,7 +114,7 @@
   - That base class boots the app on port `8080`
   - starts MongoDB and RustFS Testcontainers
   - enables MockMvc and WireMock
-- Data-transfer strategy resolution is centralized in `DataTransferStrategyFactory`. At the moment, `HTTP_PULL` and `HTTP_PUSH` are wired; there is an `S3TransferStrategy` type in the constructor, but it is not currently registered in the strategy map.
+- Data-transfer strategy resolution is centralized in `DataTransferStrategyFactory`; only `HTTP_PULL` and `HTTP_PUSH` are wired.
 - Packaging is not a standard Spring Boot fat-jar flow. `connector/pom.xml` builds `dsp-true-connector.jar` plus `target/dependency-jars/`, and the Docker image in `connector/Dockerfile` expects that layout. If you change packaging, startup, or resource loading, update both files together.
 - Dependency versions are centralized in the root `pom.xml` through properties and `dependencyManagement`, including explicit security/CVE override comments for several libraries. Prefer updating versions there rather than pinning them ad hoc in module POMs.
 - The packaged connector jar excludes `.properties`, `.json`, and certificate material from the jar. Be careful when changing configuration loading or assuming resources are bundled the same way they are during local development.
