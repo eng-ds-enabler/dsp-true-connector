@@ -6,6 +6,7 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
@@ -14,6 +15,7 @@ import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.CredentialRequestMessage.CredentialReference;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.service.did.DidResolverService;
+import it.eng.dcp.common.service.did.ResolvedVerificationMethod;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import org.junit.jupiter.api.Assertions;
@@ -148,6 +150,10 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         return jwt.serialize();
     }
 
+    private Optional<ResolvedVerificationMethod> resolvedVerificationMethod(String did, JWK publicKey) {
+        return Optional.of(new ResolvedVerificationMethod(did + "#" + HOLDER_KEY_ID, publicKey));
+    }
+
     /**
      * Tests successful credential request with valid token and matching public key.
      * Mock returns the correct public key, allowing signature verification to succeed.
@@ -155,11 +161,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_success_withValidToken() throws Exception {
         // Mock: Return MATCHING public key for holder
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         // Create valid token signed with holder's private key
         String token = createToken(holderKeyPair);
@@ -193,7 +199,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_failure_didNotFound() throws Exception {
         // Mock: Throw exception (DID not found)
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
@@ -228,11 +234,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_failure_keyNotFound() throws Exception {
         // Mock: Return null (key not found)
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(null);
+                .thenReturn(Optional.empty());
 
         String token = createToken(holderKeyPair);
 
@@ -288,11 +294,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     public void createCredentialRequest_badRequest_noHolderPid() throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -346,7 +352,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_didNotFound(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Throw exception (DID not found)
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
                 .thenThrow(new DidResolutionException("DID not found"));
 
         String token = createToken(holderKeyPair);
@@ -370,8 +376,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_keyNotFound(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Return null (key not found)
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(null);
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(Optional.empty());
 
         String token = createToken(holderKeyPair);
 
@@ -411,8 +417,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_expiredToken(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         // Create token that expired 10 minutes ago
         String expiredToken = createExpiredToken(holderKeyPair);
@@ -437,8 +443,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void getMetadata_success_withValidToken() throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialId = credentialMetadataConfig.getSupported().get(0).getId();
@@ -459,8 +465,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void approveRequest_success_withoutCustomClaims() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -502,8 +508,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void approveRequest_success_withCustomClaims() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -551,8 +557,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         when(credentialDeliveryService.deliverCredentials(anyString(), anyList())).thenReturn(false);
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -597,8 +603,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
                 .thenThrow(new RuntimeException("Network error"));
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
@@ -653,8 +659,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void rejectRequest_success() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -701,8 +707,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         when(credentialDeliveryService.rejectCredentialRequest(anyString(), anyString())).thenReturn(false);
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -750,8 +756,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
                 .thenThrow(new RuntimeException("Connection timeout"));
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -812,8 +818,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void getRequest_success() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
@@ -854,8 +860,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
      */
     @Test
     void getRequest_notFound() throws Exception {
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         mockMvc.perform(get("/issuer/requests/{requestId}", "non-existent-id")
@@ -869,10 +875,10 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void getRequest_otherAuthenticatedClient_returnsNotFound() throws Exception {
         String otherDid = "did:test:other-holder";
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
-        when(didResolverService.resolvePublicKey(eq(otherDid), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
+        when(didResolverService.resolveVerificationMethod(eq(otherDid), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(otherDid, holderKeyPair.toPublicJWK()));
 
         String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
         CredentialRequestMessage requestMessage = CredentialRequestMessage.Builder

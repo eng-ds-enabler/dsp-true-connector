@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -28,6 +29,22 @@ class InMemoryDidResolverServiceTest {
         JWK resolved = svc.resolvePublicKey("did:example:issuer1", "kid1", null);
         assertNotNull(resolved);
         assertEquals("kid1", resolved.getKeyID());
+    }
+
+    @Test
+    @DisplayName("resolved verification method identifies its controlling DID")
+    void resolveVerificationMethodReturnsAbsoluteOwnedId() throws DidResolutionException {
+        InMemoryDidResolverService svc = new InMemoryDidResolverService();
+        OctetSequenceKey key = new OctetSequenceKey.Builder(new Base64URL("a2V5MQ"))
+                .keyID("kid1")
+                .build();
+        svc.put("did:example:issuer1", new JWKSet(key));
+
+        Optional<ResolvedVerificationMethod> method =
+                svc.resolveVerificationMethod("did:example:issuer1", "kid1", null);
+
+        assertEquals("did:example:issuer1#kid1", method.orElseThrow().id());
+        assertEquals(key, method.orElseThrow().publicKey());
     }
 
     @Test

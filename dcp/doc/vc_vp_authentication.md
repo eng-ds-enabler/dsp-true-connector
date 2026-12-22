@@ -23,6 +23,11 @@ Authorized scopes come only from the access token; requested scopes outside them
 presentations), and only credentials of the holder are returned. An access token without `scope`
 authorizes no credentials, so keep `dcp.vp.scope` set (for example `MembershipCredential`).
 
+Self-Issued ID Token validation accepts the expected participant DID in any `aud` entry, requires the
+selected `capabilityInvocation` verification method to belong to the token's `sub` DID, and rejects
+tokens whose `exp - iat` exceeds `dcp.token.max-lifetime-seconds` (default 600 seconds). Rejections are
+logged with the issuer, subject, key ID and reason; the token itself is never logged.
+
 ## Authentication Flow
 
 The authentication system now supports three authentication methods, prioritized in the following order:

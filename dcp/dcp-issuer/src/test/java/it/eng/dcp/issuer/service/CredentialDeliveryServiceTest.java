@@ -127,6 +127,24 @@ class CredentialDeliveryServiceTest {
     }
 
     @Test
+    @DisplayName("Delivery failure with an exception without a message is audited and returns false")
+    void deliverCredentials_exceptionWithoutMessage_returnsFalseAndAudits() throws Exception {
+        when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123"))
+                .thenReturn(Optional.of(testRequest));
+        when(didResolverService.fetchDidDocumentCached("did:web:example.com:holder"))
+                .thenReturn(createMockDidDocument("did:web:example.com:holder", "http://example.com/credentials"));
+        when(tokenService.createAndSignToken(anyString(), any(), any())).thenThrow(new RuntimeException());
+
+        assertFalse(deliveryService.deliverCredentials("issuer-pid-123", testCredentials));
+
+        ArgumentCaptor<Map<String, Object>> detailsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(auditPublisher).publishEvent(
+                any(), eq(DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED), any(), any(), any(), any(), any(), any(),
+                detailsCaptor.capture());
+        assertEquals("RuntimeException", detailsCaptor.getValue().get("reason"));
+    }
+
+    @Test
     void rejectCredentialRequest_success() throws Exception {
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "issuer-pid-123")).thenReturn(Optional.of(testRequest));
         when(tokenService.createAndSignToken(anyString(), any(), any())).thenReturn("mock-token");

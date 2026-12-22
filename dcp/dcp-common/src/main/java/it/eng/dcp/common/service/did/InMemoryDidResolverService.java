@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -70,6 +71,26 @@ public class InMemoryDidResolverService implements DidResolverService {
             return set.getKeys().size() == 1 ? set.getKeys().get(0) : null;
         }
         return set.getKeyByKeyId(kid);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The in-memory store associates each registered key with the DID under which it is stored.
+     */
+    @Override
+    public Optional<ResolvedVerificationMethod> resolveVerificationMethod(String did, String kid,
+            String verificationRelationship) throws DidResolutionException {
+        JWK publicKey = resolvePublicKey(did, kid, verificationRelationship);
+        if (publicKey == null) {
+            return Optional.empty();
+        }
+
+        String keyId = publicKey.getKeyID();
+        String methodId = keyId == null || keyId.isBlank()
+                ? did
+                : (keyId.startsWith("did:") ? keyId : did + "#" + keyId.replaceFirst("^#", ""));
+        return Optional.of(new ResolvedVerificationMethod(methodId, publicKey));
     }
 
     /**

@@ -65,6 +65,9 @@ public class DcpProperties {
     @Min(0)
     private int clockSkewSeconds = 120;
 
+    /** Self-Issued ID Token validation limits. */
+    private Token token = new Token();
+
     /** Keystore configuration. */
     private Keystore keystore = new Keystore();
 
@@ -171,6 +174,17 @@ public class DcpProperties {
 
         /** Exact hostnames or IP literals allowed to resolve to internal addresses. */
         private Set<String> allowedInternalHosts = new LinkedHashSet<>();
+    }
+
+    /**
+     * Self-Issued ID Token validation limits.
+     */
+    @Setter
+    @Getter
+    public static class Token {
+        /** Maximum accepted token lifetime in seconds. */
+        @Min(1)
+        private long maxLifetimeSeconds = 600;
     }
 
     /**

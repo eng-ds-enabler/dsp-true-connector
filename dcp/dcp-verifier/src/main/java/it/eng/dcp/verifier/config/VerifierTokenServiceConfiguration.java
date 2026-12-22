@@ -1,5 +1,6 @@
 package it.eng.dcp.verifier.config;
 
+import it.eng.dcp.common.config.DcpProperties;
 import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.did.DidResolverService;
@@ -31,6 +32,7 @@ public class VerifierTokenServiceConfiguration {
      * @param jtiCache JTI replay cache
      * @param keyProvider Provider of the participant signing key
      * @param auditEventPublisher DCP audit event publisher
+     * @param dcpProperties DCP configuration properties
      * @return SelfIssuedIdTokenService configured with connector's DID
      */
     @Bean(name = "verifierTokenService")
@@ -39,8 +41,9 @@ public class VerifierTokenServiceConfiguration {
             DidResolverService didResolver,
             JtiReplayCache jtiCache,
             ParticipantKeyProvider keyProvider,
-            DcpAuditEventPublisher auditEventPublisher) {
-        return new SelfIssuedIdTokenService(didResolver, jtiCache, keyProvider, auditEventPublisher);
+            DcpAuditEventPublisher auditEventPublisher,
+            DcpProperties dcpProperties) {
+        return new SelfIssuedIdTokenService(didResolver, jtiCache, keyProvider, auditEventPublisher, dcpProperties);
     }
 }
 
