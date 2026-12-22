@@ -27,39 +27,47 @@ class DcpTransportSecurityTest {
     @Test
     @DisplayName("https endpoint is accepted")
     void requireSecure_https_ok() {
-        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("https://issuer.example.com", "x", false));
-        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("HTTPS://issuer.example.com", "x", false));
+        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("https://issuer.example.com", "x", false, false));
+        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("HTTPS://issuer.example.com", "x", false, false));
     }
 
     @Test
     @DisplayName("http endpoint is rejected by default")
     void requireSecure_http_rejected() {
         InsecureEndpointException ex = assertThrows(InsecureEndpointException.class,
-                () -> DcpTransportSecurity.requireSecure("http://issuer.example.com", "IssuerService", false));
+                () -> DcpTransportSecurity.requireSecure("http://issuer.example.com", "IssuerService", false, false));
         assertEquals(true, ex.getMessage().contains("http://issuer.example.com"));
     }
 
     @Test
     @DisplayName("http endpoint is accepted when insecure http is allowed")
     void requireSecure_http_allowed() {
-        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("http://issuer.example.com", "x", true));
+        assertDoesNotThrow(() -> DcpTransportSecurity.requireSecure("http://issuer.example.com", "x", true, false));
+    }
+
+    @Test
+    @DisplayName("http endpoint is rejected when server TLS is enabled")
+    void requireSecure_http_rejectedWhenServerTlsEnabled() {
+        assertThrows(InsecureEndpointException.class,
+                () -> DcpTransportSecurity.requireSecure("http://issuer.example.com", "x", true, true));
     }
 
     @Test
     @DisplayName("other schemes are rejected even when insecure http is allowed")
     void requireSecure_otherScheme_rejected() {
         assertThrows(InsecureEndpointException.class,
-                () -> DcpTransportSecurity.requireSecure("ftp://issuer.example.com", "x", true));
+                () -> DcpTransportSecurity.requireSecure("ftp://issuer.example.com", "x", true, false));
     }
 
     @Test
     @DisplayName("blank, null and scheme-less endpoints are rejected")
     void requireSecure_invalid_rejected() {
-        assertThrows(InsecureEndpointException.class, () -> DcpTransportSecurity.requireSecure(null, "x", true));
-        assertThrows(InsecureEndpointException.class, () -> DcpTransportSecurity.requireSecure(" ", "x", true));
+        assertThrows(InsecureEndpointException.class, () -> DcpTransportSecurity.requireSecure(null, "x", true, false));
         assertThrows(InsecureEndpointException.class,
-                () -> DcpTransportSecurity.requireSecure("issuer.example.com", "x", true));
+                () -> DcpTransportSecurity.requireSecure(" ", "x", true, false));
         assertThrows(InsecureEndpointException.class,
-                () -> DcpTransportSecurity.requireSecure("ht tp://bad", "x", true));
+                () -> DcpTransportSecurity.requireSecure("issuer.example.com", "x", true, false));
+        assertThrows(InsecureEndpointException.class,
+                () -> DcpTransportSecurity.requireSecure("ht tp://bad", "x", true, false));
     }
 }

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -64,7 +65,16 @@ class BaseDidDocumentConfigurationTest {
         BaseDidDocumentConfiguration c = configuration(true);
         assertThrows(InsecureEndpointException.class, c::didDocumentConfig);
         props.setAllowInsecureHttp(true);
-        c.didDocumentConfig();
+        assertThrows(InsecureEndpointException.class, c::didDocumentConfig);
+    }
+
+    @Test
+    @DisplayName("http issuer locations are allowed only when server TLS is disabled")
+    void httpIssuerLocationAllowedOnlyWithoutServerTls() {
+        props.getServiceEntries().get(0).setIssuerLocation("http://example.com:8080/issuer/");
+        props.setAllowInsecureHttp(true);
+
+        assertDoesNotThrow(() -> configuration(false).didDocumentConfig());
     }
 
     @Test

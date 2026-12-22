@@ -201,6 +201,15 @@ class DcpVerifierClientTest {
     }
 
     @Test
+    void fetchPresentations_httpRejectedWhenServerTlsEnabled() {
+        org.springframework.test.util.ReflectionTestUtils.setField(client, "allowInsecureHttp", true);
+        org.springframework.test.util.ReflectionTestUtils.setField(client, "sslEnabled", true);
+
+        assertThrows(InsecureEndpointException.class,
+                () -> client.fetchPresentations("http://holder.example", List.of("t"), SI_TOKEN));
+    }
+
+    @Test
     void fetchPresentations_nonHttpScheme_rejectedEvenWhenInsecureAllowed() {
         org.springframework.test.util.ReflectionTestUtils.setField(client, "allowInsecureHttp", true);
         assertThrows(InsecureEndpointException.class, () -> client.fetchPresentations("ftp://holder.example", List.of("t"), SI_TOKEN));

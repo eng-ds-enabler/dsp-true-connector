@@ -56,8 +56,8 @@ public class DcpProperties {
     private String host = "localhost";
 
     /**
-     * Development switch: allow {@code http} for DID resolution, discovered endpoints and advertised
-     * endpoints. Defaults to false, so DCP endpoints must use HTTPS (DCP v1.0.1, Transport Security).
+     * Development switch: allow {@code http} only when local server TLS is disabled. HTTPS requests still validate
+     * certificates and hostnames, and internal network targets still require an explicit allow-list entry.
      */
     private boolean allowInsecureHttp = false;
 
@@ -88,6 +88,9 @@ public class DcpProperties {
 
     /** Base paths of the DCP controllers. */
     private BasePath basePath = new BasePath();
+
+    /** HTTP transport and destination restrictions for outbound DCP requests. */
+    private Http http = new Http();
 
     /**
      * How long the public key of a rotated signing key stays published in the DID document, so that
@@ -146,6 +149,28 @@ public class DcpProperties {
 
         /** Base path of the issuer endpoints. */
         private String issuer = "issuer";
+    }
+
+    /**
+     * Limits and internal-host exceptions for outbound DCP requests.
+     */
+    @Setter
+    @Getter
+    public static class Http {
+        /** Maximum duration for establishing an outbound connection, in seconds. */
+        @Min(1)
+        private int connectTimeoutSeconds = 10;
+
+        /** Maximum duration for reading an outbound response, in seconds. */
+        @Min(1)
+        private int readTimeoutSeconds = 30;
+
+        /** Maximum DID document response size, in bytes. */
+        @Min(1)
+        private int maxDidDocumentBytes = 1024 * 1024;
+
+        /** Exact hostnames or IP literals allowed to resolve to internal addresses. */
+        private Set<String> allowedInternalHosts = new LinkedHashSet<>();
     }
 
     /**

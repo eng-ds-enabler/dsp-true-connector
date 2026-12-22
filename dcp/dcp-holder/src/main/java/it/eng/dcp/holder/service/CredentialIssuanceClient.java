@@ -51,6 +51,9 @@ public class CredentialIssuanceClient {
     @Value("${dcp.allow-insecure-http:false}")
     private boolean allowInsecureHttp;
 
+    @Value("${server.ssl.enabled:false}")
+    private boolean sslEnabled;
+
     @Value("${dcp.issuer.location:}")
     private String issuerDid;
 
@@ -131,7 +134,8 @@ public class CredentialIssuanceClient {
                     .findFirst()
                     .map(ServiceEntry::serviceEndpoint)
                     .orElseThrow(() -> new IssuerServiceNotFoundException("IssuerService entry not found in DID document for issuer: " + targetIssuerDid));
-            DcpTransportSecurity.requireSecure(endpoint, "IssuerService endpoint of " + targetIssuerDid, allowInsecureHttp);
+            DcpTransportSecurity.requireSecure(endpoint, "IssuerService endpoint of " + targetIssuerDid,
+                    allowInsecureHttp, sslEnabled);
             return endpoint;
         }
 
@@ -177,22 +181,6 @@ public class CredentialIssuanceClient {
                 null, targetIssuerDid, null, null,
                 Map.of("issuerDid", targetIssuerDid, "metadataUrl", metadataUrl));
         return metadata;
-    }
-
-    /**
-     * Fetches issuer metadata from the given URL (issuer base + /metadata or provided URL).
-     *
-     * @param metadataUrl the metadata URL
-     * @param participant the participant that authenticates the request with its Self-Issued ID Token
-     * @return the IssuerMetadata object
-     * @throws IllegalArgumentException if metadataUrl is null
-     * @throws RuntimeException if failed to fetch metadata
-     */
-    public IssuerMetadata getIssuerMetadata(String metadataUrl, ParticipantContext participant) {
-        if (metadataUrl == null) {
-            throw new IllegalArgumentException("metadataUrl required");
-        }
-        return fetchIssuerMetadata(metadataUrl, issuerDid, participant);
     }
 
     /**

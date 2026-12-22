@@ -17,6 +17,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
@@ -100,7 +101,8 @@ class HttpDidResolverServiceCacheTest {
                 anyString(),
                 any(),
                 any(),
-                any(Class.class)))
+                any(Class.class),
+                eq(1_048_576)))
                 .thenReturn(didDocument);
 
         // First fetch - should call HTTP
@@ -122,6 +124,7 @@ class HttpDidResolverServiceCacheTest {
                 anyString(),
                 any(),
                 any(),
-                any(Class.class));
+                any(Class.class),
+                eq(1_048_576));
     }
 }

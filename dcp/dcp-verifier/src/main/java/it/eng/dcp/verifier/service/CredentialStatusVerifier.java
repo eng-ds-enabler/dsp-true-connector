@@ -51,13 +51,13 @@ final class CredentialStatusVerifier {
         this.clock = clock;
     }
 
-    void verify(JsonNode status, String issuerDid, boolean allowInsecureHttp,
+    void verify(JsonNode status, String issuerDid, boolean allowInsecureHttp, boolean sslEnabled,
             BiConsumer<SignedJWT, String> verifyProof) {
         if (status.isArray()) {
             if (status.isEmpty()) {
                 throw new SecurityException("Empty credential status");
             }
-            status.forEach(entry -> verify(entry, issuerDid, allowInsecureHttp, verifyProof));
+            status.forEach(entry -> verify(entry, issuerDid, allowInsecureHttp, sslEnabled, verifyProof));
             return;
         }
         if (!status.isObject() || !status.path("statusPurpose").asText().equals("revocation")) {
@@ -75,7 +75,7 @@ final class CredentialStatusVerifier {
             throw new SecurityException("Unsupported credential status size");
         }
         String url = status.path("statusListCredential").asText();
-        requireSecureEndpoint(url, allowInsecureHttp);
+        requireSecureEndpoint(url, allowInsecureHttp, sslEnabled);
         JsonNode indexNode = status.path("statusListIndex");
         int index;
         try {
@@ -91,7 +91,7 @@ final class CredentialStatusVerifier {
         }
 
         CacheKey key = new CacheKey(url, issuerDid, vc20);
-        CachedList list = getList(key, allowInsecureHttp, verifyProof);
+        CachedList list = getList(key, allowInsecureHttp, sslEnabled, verifyProof);
         if (index / 8 >= list.bits().length) {
             throw new SecurityException("Status list index outside list");
         }
@@ -100,7 +100,7 @@ final class CredentialStatusVerifier {
         }
     }
 
-    private CachedList getList(CacheKey key, boolean allowInsecureHttp,
+    private CachedList getList(CacheKey key, boolean allowInsecureHttp, boolean sslEnabled,
             BiConsumer<SignedJWT, String> verifyProof) {
         synchronized (cache) {
             CachedList cached = cache.get(key);
@@ -109,7 +109,7 @@ final class CredentialStatusVerifier {
             }
             cache.remove(key);
         }
-        CachedList fresh = fetchList(key, allowInsecureHttp, verifyProof);
+        CachedList fresh = fetchList(key, allowInsecureHttp, sslEnabled, verifyProof);
         synchronized (cache) {
             if (!cache.containsKey(key) && cache.size() >= MAX_CACHE_ENTRIES) {
                 cache.remove(cache.keySet().iterator().next());
@@ -119,23 +119,23 @@ final class CredentialStatusVerifier {
         return fresh;
     }
 
-    private CachedList fetchList(CacheKey key, boolean allowInsecureHttp,
+    private CachedList fetchList(CacheKey key, boolean allowInsecureHttp, boolean sslEnabled,
             BiConsumer<SignedJWT, String> verifyProof) {
         try {
             Request request = new Request.Builder().url(key.url()).get().build();
-            return fetchResponse(key, allowInsecureHttp, verifyProof, request);
+            return fetchResponse(key, allowInsecureHttp, sslEnabled, verifyProof, request);
         } catch (IllegalArgumentException e) {
             throw new SecurityException("Invalid status list endpoint");
         }
     }
 
-    private CachedList fetchResponse(CacheKey key, boolean allowInsecureHttp,
+    private CachedList fetchResponse(CacheKey key, boolean allowInsecureHttp, boolean sslEnabled,
             BiConsumer<SignedJWT, String> verifyProof, Request request) {
         try (Response response = httpClient.executeCallWithoutRedirects(request)) {
             if (response == null || !response.isSuccessful() || response.priorResponse() != null) {
                 throw new SecurityException("Status list request failed");
             }
-            requireSecureEndpoint(response.request().url().toString(), allowInsecureHttp);
+            requireSecureEndpoint(response.request().url().toString(), allowInsecureHttp, sslEnabled);
             ResponseBody body = response.body();
             if (body == null) {
                 throw new SecurityException("Status list response has no body");
@@ -223,9 +223,9 @@ final class CredentialStatusVerifier {
         return false;
     }
 
-    private static void requireSecureEndpoint(String url, boolean allowInsecureHttp) {
+    private static void requireSecureEndpoint(String url, boolean allowInsecureHttp, boolean sslEnabled) {
         try {
-            DcpTransportSecurity.requireSecure(url, "status list endpoint", allowInsecureHttp);
+            DcpTransportSecurity.requireSecure(url, "status list endpoint", allowInsecureHttp, sslEnabled);
         } catch (InsecureEndpointException e) {
             throw new SecurityException("Invalid or insecure status list endpoint");
         }

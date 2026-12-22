@@ -153,6 +153,16 @@ class CredentialStatusVerifierTest {
     }
 
     @Test
+    @DisplayName("Reject an HTTP status list when server TLS is enabled")
+    void shouldRejectHttpStatusListWhenServerTlsEnabled() {
+        SecurityException exception = assertThrows(SecurityException.class,
+                () -> statusVerifier.verify(entry(false, "0", "http://issuer.example.com/status"),
+                        ISSUER_DID, true, true, ACCEPT_PROOF));
+
+        assertEquals("Invalid or insecure status list endpoint", exception.getMessage());
+    }
+
+    @Test
     @DisplayName("Reject a status list response larger than the size limit")
     void shouldRejectOversizedResponse() throws Exception {
         String oversized = "a".repeat(1024 * 1024 + 1);
@@ -173,7 +183,7 @@ class CredentialStatusVerifierTest {
         };
 
         SecurityException exception = assertThrows(SecurityException.class,
-                () -> statusVerifier.verify(entry(false, "0"), ISSUER_DID, false, rejectProof));
+                () -> statusVerifier.verify(entry(false, "0"), ISSUER_DID, false, false, rejectProof));
 
         assertEquals("Invalid status list signature", exception.getMessage());
     }
@@ -247,7 +257,7 @@ class CredentialStatusVerifierTest {
     }
 
     private void checkStatus(JsonNode status) {
-        statusVerifier.verify(status, ISSUER_DID, false, ACCEPT_PROOF);
+        statusVerifier.verify(status, ISSUER_DID, false, false, ACCEPT_PROOF);
     }
 
     private JsonNode entry(boolean vc20, String index) {

@@ -70,7 +70,11 @@ These properties define **who** the connector is in the DCP ecosystem.
 | `dcp.connector-did-verifier` | No | falls back to `dcp.connector-did` | Override the DID used specifically for the verifier role. Use only when the verifier needs a separate DID from the holder. |
 | `dcp.host` | No | `localhost` | Hostname used to build service endpoint URLs in the DID document when `dcp.base-url` is not set. |
 | `dcp.base-url` | No | built from `protocol + host + port` | Explicit base URL for service endpoints (e.g. `https://connector.example.com`). Overrides `dcp.host` and `server.port` for URL construction. |
-| `dcp.allow-insecure-http` | No | `false` | Development switch. By default DCP endpoints must be `https`: the DID resolver fetches DID documents over https, the DID document advertises https endpoints (the application refuses to start with an `http` `dcp.base-url` or `issuer-location`), and clients reject discovered `http` endpoints with `InsecureEndpointException`. When `true`, `http` is accepted (and derived when `server.ssl.enabled=false`) and a startup warning is logged. Never enable it in production. |
+| `dcp.allow-insecure-http` | No | `false` | Development switch for HTTP transport. HTTP is allowed and derived for DCP URLs only when this is `true` and `server.ssl.enabled=false`. When server TLS is enabled, HTTP is rejected even if this property is `true`. HTTPS certificate-chain and hostname validation remain enabled in either mode. |
+| `dcp.http.allowed-internal-hosts` | No | empty | Exact hostnames or IP literals allowed to resolve to private, loopback, link-local, unique-local IPv6, any-local, or multicast addresses. Required for explicitly trusted internal development/test services; this is independent of `dcp.allow-insecure-http`. Do not use wildcard names. |
+| `dcp.http.connect-timeout-seconds` | No | `10` | Maximum time to establish an outbound DCP HTTP connection. |
+| `dcp.http.read-timeout-seconds` | No | `30` | Maximum time to read an outbound DCP HTTP response. |
+| `dcp.http.max-did-document-bytes` | No | `1048576` | Maximum DID document response size in bytes. Larger documents fail resolution without retrying or caching. |
 | `dcp.auto-register-path-endpoints` | No | `true` | When `true`, fixed mode registers routes derived from the configured DID and path mode registers one generic `/{participantContextId}/did.json` route. Fixed mode also registers the prior path-scoped `/{path}/.well-known/did.json` compatibility route. When `false`, no path-based DID routes are registered. |
 | `dcp.enable-legacy-endpoints` | No | `true` | In fixed mode, retain compatibility aliases: the last-segment alias for a deep-path DID and `/.well-known/did.json` for a DID with a path. Path mode never serves the root document. |
 
@@ -84,6 +88,25 @@ These properties define **who** the connector is in the DCP ecosystem.
 | Deep path | `did:web:example.com:api:v1:consumer` | `/api/v1/consumer/did.json` (canonical), `/.well-known/did.json` (root compatibility), `/api/v1/consumer/.well-known/did.json` (path compatibility), `/consumer/did.json` (last-segment alias) |
 
 > **Note:** Colons in the host:port must be percent-encoded as `%3A` inside a `did:web` DID.
+
+### Outbound DCP transport policy
+
+`server.ssl.enabled` controls TLS on the connector's inbound server listener. The DCP client has an independent
+outbound TLS policy: every HTTPS request validates its certificate chain using the configured `connector` SSL bundle
+and verifies that the certificate hostname matches the URL. It never falls back to the JVM default truststore. If
+the SSL bundle is missing, HTTPS-required modes fail to initialize; development HTTP mode is restricted to cleartext
+and cannot make HTTPS requests. `dcp.allow-insecure-http` permits cleartext HTTP only when the local server TLS
+listener is disabled; it does not disable certificate or hostname validation for HTTPS requests.
+
+| `server.ssl.enabled` | `dcp.allow-insecure-http` | Derived `did:web` document URL | Discovered HTTP endpoints |
+|---|---|---|---|
+| `false` | `false` | HTTPS | Rejected |
+| `false` | `true` | HTTP (development only) | Allowed only for development |
+| `true` | `false` | HTTPS | Rejected |
+| `true` | `true` | HTTPS | Rejected |
+
+Outbound DCP calls also reject internal targets unless their exact hostname or IP literal is listed in
+`dcp.http.allowed-internal-hosts`. Allowing HTTP does not grant access to internal targets.
 
 ---
 

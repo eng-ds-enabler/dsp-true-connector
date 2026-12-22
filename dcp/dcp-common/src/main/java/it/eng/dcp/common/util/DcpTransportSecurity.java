@@ -8,8 +8,8 @@ import java.util.Locale;
 
 /**
  * Single policy point for the transport security of DCP endpoints (DCP v1.0.1, Transport Security and
- * Base URL): endpoints are HTTPS unless the development property {@code dcp.allow-insecure-http} is
- * {@code true}.
+ * Base URL): endpoints are HTTPS unless {@code dcp.allow-insecure-http} is true and the local server
+ * does not enable TLS.
  */
 public final class DcpTransportSecurity {
 
@@ -31,14 +31,17 @@ public final class DcpTransportSecurity {
     }
 
     /**
-     * Checks that a discovered or configured endpoint uses HTTPS, or HTTP when insecure HTTP is allowed.
+     * Checks that a discovered or configured endpoint uses HTTPS, or HTTP when explicitly allowed while
+     * local server TLS is disabled.
      *
      * @param endpoint the endpoint URL
      * @param description what the endpoint is, used in the error message
      * @param allowInsecureHttp value of {@code dcp.allow-insecure-http}
+     * @param sslEnabled value of {@code server.ssl.enabled}
      * @throws InsecureEndpointException if the endpoint is blank, not an absolute URL, or not allowed
      */
-    public static void requireSecure(String endpoint, String description, boolean allowInsecureHttp) {
+    public static void requireSecure(String endpoint, String description, boolean allowInsecureHttp,
+            boolean sslEnabled) {
         if (endpoint == null || endpoint.isBlank()) {
             throw new InsecureEndpointException("Missing " + description);
         }
@@ -52,10 +55,10 @@ public final class DcpTransportSecurity {
             throw new InsecureEndpointException("Invalid " + description + ": " + endpoint);
         }
         scheme = scheme.toLowerCase(Locale.ROOT);
-        if ("https".equals(scheme) || (allowInsecureHttp && "http".equals(scheme))) {
+        if ("https".equals(scheme) || (allowInsecureHttp && !sslEnabled && "http".equals(scheme))) {
             return;
         }
         throw new InsecureEndpointException("Insecure " + description + ": " + endpoint
-                + " (HTTPS is required; set dcp.allow-insecure-http=true for development only)");
+                + " (HTTPS is required; HTTP requires dcp.allow-insecure-http=true and server.ssl.enabled=false)");
     }
 }

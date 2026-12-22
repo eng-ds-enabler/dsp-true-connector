@@ -3,6 +3,7 @@ package it.eng.dcp.common.service.did;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWK;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
+import it.eng.dcp.common.exception.DcpResponseTooLargeException;
 import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.model.VerificationMethod;
@@ -52,6 +53,8 @@ import java.util.concurrent.ConcurrentMap;
 @Slf4j
 public class HttpDidResolverService implements DidResolverService {
 
+    private static final int DEFAULT_MAX_DID_DOCUMENT_BYTES = 1024 * 1024;
+
     private final ObjectMapper mapper = new ObjectMapper();
     private final SimpleOkHttpRestClient httpClient;
 
@@ -100,6 +103,9 @@ public class HttpDidResolverService implements DidResolverService {
 
     @Value("${dcp.allow-insecure-http:false}")
     private boolean allowInsecureHttp;
+
+    @Value("${dcp.http.max-did-document-bytes:1048576}")
+    private int maxDidDocumentBytes = DEFAULT_MAX_DID_DOCUMENT_BYTES;
 
     /**
      * {@inheritDoc}
@@ -358,8 +364,11 @@ public class HttpDidResolverService implements DidResolverService {
         while (attempts <= maxRetries) {
             attempts++;
             try {
-                return httpClient.executeAndDeserialize(url, "GET", null, null, DidDocument.class);
-                } catch (IOException e) {
+                return httpClient.executeAndDeserialize(
+                        url, "GET", null, null, DidDocument.class, maxDidDocumentBytes);
+            } catch (DcpResponseTooLargeException e) {
+                throw e;
+            } catch (IOException e) {
                 lastIoEx = e;
                 // Simple exponential backoff
                 try {
