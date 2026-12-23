@@ -45,7 +45,9 @@ public class StatusListController {
     public ResponseEntity<?> getStatusList(@PathVariable String listId) {
         Optional<PublishedStatusList> published = statusListService.publishStatusList(listId);
         if (published.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(DcpErrorResponse.from(HttpStatus.NOT_FOUND));
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(DcpErrorResponse.from(HttpStatus.NOT_FOUND));
         }
 
         PublishedStatusList statusList = published.orElseThrow();

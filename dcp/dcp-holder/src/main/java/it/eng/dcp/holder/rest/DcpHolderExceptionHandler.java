@@ -5,6 +5,8 @@ import it.eng.dcp.common.participant.ParticipantNotFoundException;
 import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.holder.exception.CredentialOfferForbiddenException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -16,8 +18,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 /**
  * Returns generic JSON errors for uncaught Holder endpoint failures.
+ *
+ * <p>Runs before host-wide exception advice so framework errors such as malformed JSON retain the DCP error shape.
  */
 @Slf4j
+@Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(basePackages = "it.eng.dcp.holder.rest")
 public class DcpHolderExceptionHandler extends ResponseEntityExceptionHandler {
 
