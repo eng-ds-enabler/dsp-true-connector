@@ -18,6 +18,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.List;
 
@@ -75,7 +77,7 @@ class DcpControllerTest {
         lenient().when(requestParticipantContext.require(any())).thenReturn(participant);
         lenient().when(participant.id()).thenReturn(PARTICIPANT_ID);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
-                .setControllerAdvice(new DcpHolderExceptionHandler())
+                .setControllerAdvice(new DcpHolderExceptionHandler(), new HostWideProblemDetailExceptionHandler())
                 .build();
     }
 
@@ -236,5 +238,10 @@ class DcpControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("bad_request"))
                 .andExpect(jsonPath("$.message").value("Bad Request"));
+    }
+
+    /** Test double for an unscoped host advice that returns Spring's default ProblemDetail body. */
+    @ControllerAdvice
+    static class HostWideProblemDetailExceptionHandler extends ResponseEntityExceptionHandler {
     }
 }
