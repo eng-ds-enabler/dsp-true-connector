@@ -29,6 +29,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -70,14 +74,18 @@ class DcpControllerTest {
     void setUp() {
         lenient().when(requestParticipantContext.require(any())).thenReturn(participant);
         lenient().when(participant.id()).thenReturn(PARTICIPANT_ID);
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new DcpHolderExceptionHandler())
+                .build();
     }
 
     @Test
     @DisplayName("No Authorization header gets 401")
     void queryPresentations_missingAuthorization_401() throws Exception {
         mockMvc.perform(post(QUERY_PATH).contentType(MediaType.APPLICATION_JSON).content(QUERY_BODY))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(jsonPath("$.message").value("Unauthorized"));
         verify(holderService, never()).authorizePresentationQuery(anyString(), any());
     }
 
@@ -91,7 +99,9 @@ class DcpControllerTest {
                         .header("Authorization", "Bearer id-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(QUERY_BODY))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(content().string(not(containsString("no access token"))));
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
 
@@ -105,7 +115,9 @@ class DcpControllerTest {
                         .header("Authorization", "Bearer id-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(QUERY_BODY))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(content().string(not(containsString("not issued by"))));
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
 
@@ -129,6 +141,28 @@ class DcpControllerTest {
     }
 
     @Test
+    @DisplayName("An unexpected error returns a generic JSON error response")
+    void queryPresentations_unexpectedFailure_returnsGenericError() throws Exception {
+        PresentationQueryAuthorization authorization = new PresentationQueryAuthorization(
+                VERIFIER_DID, HOLDER_DID,
+                new JWTClaimsSet.Builder().subject(HOLDER_DID).claim("scope", List.of("MembershipCredential")).build());
+        when(holderService.authorizePresentationQuery("id-token", participant)).thenReturn(authorization);
+        when(holderService.checkRateLimit(PARTICIPANT_ID, VERIFIER_DID)).thenReturn(true);
+        when(holderService.createPresentation(any(PresentationQueryMessage.class),
+                any(PresentationQueryAuthorization.class), eq(participant)))
+                .thenThrow(new IllegalStateException("internal database detail"));
+
+        mockMvc.perform(post(QUERY_PATH)
+                        .header("Authorization", "Bearer id-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(QUERY_BODY))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.error").value("internal_server_error"))
+                .andExpect(jsonPath("$.message").value("Internal Server Error"))
+                .andExpect(content().string(not(containsString("internal database detail"))));
+    }
+
+    @Test
     @DisplayName("A credential message without a Holder access token gets 401 before processing")
     void receiveCredentials_missingAccessToken_401() throws Exception {
         when(holderService.authorizeIssuer("id-token", participant))
@@ -138,7 +172,8 @@ class DcpControllerTest {
                         .header("Authorization", "Bearer id-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREDENTIAL_MESSAGE))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
         verify(holderService, never()).processIssuedCredentials(any(), anyString(), any());
         verify(holderService, never()).processRejectedCredentials(any(), any());
     }
@@ -153,7 +188,8 @@ class DcpControllerTest {
                         .header("Authorization", "Bearer id-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(CREDENTIAL_MESSAGE))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
         verify(holderService, never()).processIssuedCredentials(any(), anyString(), any());
         verify(holderService, never()).processRejectedCredentials(any(), any());
     }
@@ -167,7 +203,21 @@ class DcpControllerTest {
                         .header("Authorization", "Bearer id-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(QUERY_BODY))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"))
+                .andExpect(content().string(not(containsString("unknown"))));
         verifyNoInteractions(holderService);
+    }
+
+    @Test
+    @DisplayName("Malformed request JSON returns a generic JSON error")
+    void malformedRequest_returnsGenericBadRequest() throws Exception {
+        mockMvc.perform(post(QUERY_PATH)
+                        .header("Authorization", "Bearer id-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("bad_request"))
+                .andExpect(jsonPath("$.message").value("Bad Request"));
     }
 }

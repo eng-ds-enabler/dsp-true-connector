@@ -87,7 +87,8 @@ public class IssuerAPIServiceTest {
     @Test
     void approveAndDeliverCredentials_requestNotFound_throws() {
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "bad")).thenReturn(Optional.empty());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> issuerAPIService.approveAndDeliverCredentials("bad", null, null, null));
+        NoSuchElementException ex = assertThrows(NoSuchElementException.class,
+                () -> issuerAPIService.approveAndDeliverCredentials("bad", null, null, null));
         assertTrue(ex.getMessage().contains("Credential request not found"));
     }
 
@@ -163,7 +164,8 @@ public class IssuerAPIServiceTest {
     @Test
     void rejectCredentialRequest_requestNotFound_throws() {
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", "bad")).thenReturn(Optional.empty());
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> issuerAPIService.rejectCredentialRequest("bad", "reason"));
+        NoSuchElementException ex = assertThrows(NoSuchElementException.class,
+                () -> issuerAPIService.rejectCredentialRequest("bad", "reason"));
         assertTrue(ex.getMessage().contains("Credential request not found"));
     }
 

@@ -2,12 +2,14 @@ package it.eng.dcp.holder.rest.api;
 
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.RequestParticipantContext;
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -58,7 +60,7 @@ public class TokenGeneratorAPIController {
         String accessToken = request.get("accessToken");
 
         if (audienceDid == null || audienceDid.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("error", "audienceDid is required"));
+            return error(HttpStatus.BAD_REQUEST);
         }
 
         try {
@@ -69,7 +71,8 @@ public class TokenGeneratorAPIController {
                 "audienceDid", audienceDid
             ));
         } catch (Exception e) {
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            log.error("Failed to generate Self-Issued ID Token", e);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -98,8 +101,6 @@ public class TokenGeneratorAPIController {
         ParticipantContext participant = requestParticipantContext.requireForAdmin(httpRequest, principal);
 
         log.info("Received form-urlencoded request to generate Self-Issued ID Token");
-        log.info("grant_type: {}, client_id: {}, audience: {}, bearer_access_scope: {}",
-                grantType, clientId, audience, bearerAccessScope);
 
         try {
 //            audience = "did:web:localhost:8080:holder";  // Hardcoded for dummy testing
@@ -116,8 +117,12 @@ public class TokenGeneratorAPIController {
             ));
         } catch (Exception e) {
             log.error("Failed to generate token", e);
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private ResponseEntity<DcpErrorResponse> error(HttpStatus status) {
+        return ResponseEntity.status(status).body(DcpErrorResponse.from(status));
     }
 }
 

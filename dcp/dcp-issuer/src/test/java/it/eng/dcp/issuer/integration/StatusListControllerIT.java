@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -105,10 +106,14 @@ class StatusListControllerIT extends BaseIssuerIntegrationTest {
     @Test
     @DisplayName("An unknown status list is 404 on fetch and revoke")
     void unknownList_notFound() throws Exception {
-        mockMvc.perform(get("/issuer/status/unknown-list")).andExpect(status().isNotFound());
+        mockMvc.perform(get("/issuer/status/unknown-list"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"))
+                .andExpect(jsonPath("$.message").value("Not Found"));
         mockMvc.perform(post("/api/issuer/status-lists/unknown-list/entries/0/revoke")
                         .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD)))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     @Test

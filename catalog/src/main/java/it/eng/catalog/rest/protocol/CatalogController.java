@@ -99,7 +99,7 @@ public class CatalogController extends TenantAwareProtocolController {
                                           @RequestBody JsonNode jsonBody,
                                           HttpServletRequest request) throws IOException {
         log.info("Handling tck protocol request {}", jsonBody);
-        log.info("Authorization: {}", authorization);
+        log.info("Authorization header present: {}", authorization != null);
 
         VerifierService.PresentationFlowResult presentationResult =
                 verifierService.validateAndQueryHolderPresentations(extractBearerToken(authorization),
