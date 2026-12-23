@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -115,12 +116,14 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
                         .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
         mockMvc.perform(post(REJECT_PATH)
                         .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(REJECT_BODY))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     @Test
@@ -128,10 +131,10 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     void dcpEndpoints_basicCredentials_stillNeedDcpToken() throws Exception {
         mockMvc.perform(get("/issuer/metadata"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().string(containsString("Missing or invalid Authorization header")));
+                .andExpect(jsonPath("$.error").value("unauthorized"));
         mockMvc.perform(get("/issuer/metadata").with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().string(containsString("Missing or invalid Authorization header")));
+                .andExpect(jsonPath("$.error").value("unauthorized"));
         mockMvc.perform(get("/issuer/requests/{requestId}", "unknown-request"))
                 .andExpect(status().isUnauthorized());
         CredentialRequestMessage requestMessage = CredentialRequestMessage.Builder.newInstance()
@@ -143,7 +146,7 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(requestMessage)))
                 .andExpect(status().isUnauthorized())
-                .andExpect(content().string(containsString("Missing or invalid Authorization header")));
+                .andExpect(jsonPath("$.error").value("unauthorized"));
     }
 
     @ParameterizedTest(name = "GET {0} anonymously")

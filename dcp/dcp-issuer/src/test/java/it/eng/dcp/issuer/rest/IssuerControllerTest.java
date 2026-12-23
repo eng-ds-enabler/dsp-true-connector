@@ -4,6 +4,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.IssuerMetadata;
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.service.IssuerService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,6 +12,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -49,14 +51,14 @@ class IssuerControllerTest {
     void getMetadata_missingAuthHeader() {
         ResponseEntity<?> response = issuerController.getMetadata(null);
         assertEquals(401, response.getStatusCode().value());
-        assertEquals("Missing or invalid Authorization header", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
     void getMetadata_invalidAuthHeader() {
         ResponseEntity<?> response = issuerController.getMetadata("Basic abc");
         assertEquals(401, response.getStatusCode().value());
-        assertEquals("Missing or invalid Authorization header", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
@@ -67,7 +69,7 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.getMetadata(authHeader);
         assertEquals(401, response.getStatusCode().value());
-        assertEquals("Unauthorized: bad token", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
@@ -80,8 +82,7 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.getMetadata(authHeader);
         assertEquals(500, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().toString().contains("Internal error: fail"));
+        assertEquals(DcpErrorResponse.from(HttpStatus.INTERNAL_SERVER_ERROR), response.getBody());
     }
 
     // --- createCredentialRequest tests ---
@@ -113,7 +114,7 @@ class IssuerControllerTest {
         CredentialRequestMessage msg = mock(CredentialRequestMessage.class);
         ResponseEntity<?> response = issuerController.createCredentialRequest(null, msg);
         assertEquals(401, response.getStatusCode().value());
-        assertEquals("Missing or invalid Authorization header", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
@@ -121,7 +122,7 @@ class IssuerControllerTest {
         CredentialRequestMessage msg = mock(CredentialRequestMessage.class);
         ResponseEntity<?> response = issuerController.createCredentialRequest("Basic abc", msg);
         assertEquals(401, response.getStatusCode().value());
-        assertEquals("Missing or invalid Authorization header", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
@@ -134,8 +135,7 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.createCredentialRequest(authHeader, msg);
         assertEquals(401, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().toString().contains("Unauthorized: bad token"));
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
@@ -149,8 +149,7 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.createCredentialRequest(authHeader, msg);
         assertEquals(400, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().toString().contains("bad req"));
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), response.getBody());
     }
 
     @Test
@@ -164,8 +163,7 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.createCredentialRequest(authHeader, msg);
         assertEquals(500, response.getStatusCode().value());
-        assertNotNull(response.getBody());
-        assertTrue(response.getBody().toString().contains("Internal error: fail"));
+        assertEquals(DcpErrorResponse.from(HttpStatus.INTERNAL_SERVER_ERROR), response.getBody());
     }
 
     // --- getRequest tests ---
@@ -192,17 +190,21 @@ class IssuerControllerTest {
 
         ResponseEntity<?> response = issuerController.getRequest("Bearer " + token, "issuer1");
         assertEquals(404, response.getStatusCode().value());
-        assertEquals("Request not found", response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_FOUND), response.getBody());
     }
 
     @Test
     void getRequest_missingAuthHeader() {
-        assertEquals(401, issuerController.getRequest(null, "issuer1").getStatusCode().value());
+        ResponseEntity<?> response = issuerController.getRequest(null, "issuer1");
+        assertEquals(401, response.getStatusCode().value());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 
     @Test
     void getRequest_unauthorized() {
         doThrow(new SecurityException("bad token")).when(issuerService).authorizeRequest(eq("bad"), isNull());
-        assertEquals(401, issuerController.getRequest("Bearer bad", "issuer1").getStatusCode().value());
+        ResponseEntity<?> response = issuerController.getRequest("Bearer bad", "issuer1");
+        assertEquals(401, response.getStatusCode().value());
+        assertEquals(DcpErrorResponse.from(HttpStatus.UNAUTHORIZED), response.getBody());
     }
 }

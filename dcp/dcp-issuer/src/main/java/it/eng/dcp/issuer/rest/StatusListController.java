@@ -1,12 +1,17 @@
 package it.eng.dcp.issuer.rest;
 
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.service.StatusListService;
+import it.eng.dcp.issuer.service.StatusListService.PublishedStatusList;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Optional;
 
 /**
  * Serves the Issuer's signed status list credentials (DCP v1.0.1 §6.10).
@@ -37,11 +42,17 @@ public class StatusListController {
      *         StatusList2021), or 404 when the list does not exist
      */
     @GetMapping(path = "/{listId}")
-    public ResponseEntity<String> getStatusList(@PathVariable String listId) {
-        return statusListService.publishStatusList(listId)
-                .map(published -> ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(published.mediaType()))
-                        .body(published.credential()))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+    public ResponseEntity<?> getStatusList(@PathVariable String listId) {
+        Optional<PublishedStatusList> published = statusListService.publishStatusList(listId);
+        if (published.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(DcpErrorResponse.from(HttpStatus.NOT_FOUND));
+        }
+
+        PublishedStatusList statusList = published.orElseThrow();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(statusList.mediaType()))
+                .body(statusList.credential());
     }
 }

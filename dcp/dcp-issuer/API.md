@@ -49,6 +49,21 @@ DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known
 | `/api/issuer/key/rotate` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Manual key rotation (local admin API) |
 | `/actuator/health` | GET | No | Health check |
 
+## Error Responses
+
+Controller-generated errors from DCP protocol and Issuer administration endpoints use the same JSON shape and never
+include exception details:
+
+```json
+{
+  "error": "unauthorized",
+  "message": "Unauthorized"
+}
+```
+
+The `error` value is the lower-case HTTP status name (for example `bad_request`, `not_found`, or
+`internal_server_error`); `message` is the generic HTTP reason phrase. The HTTP status remains authoritative.
+
 ---
 
 ## Public Endpoints
@@ -325,8 +340,10 @@ Content-Type: application/json
 
 **Response**: `200 OK`
 
-```text
-Credentials issued and delivered successfully
+```json
+{
+  "status": "ISSUED"
+}
 ```
 
 **Process**:
@@ -371,8 +388,10 @@ Content-Type: application/json
 
 **Response**: `200 OK`
 
-```text
-Credential request rejected successfully
+```json
+{
+  "status": "REJECTED"
+}
 ```
 
 **Status Codes**:
@@ -399,11 +418,13 @@ POST /api/issuer/status-lists/{listId}/entries/{index}/revoke
 
 **Response**: `200 OK`
 
-```text
-Credential revoked
+```json
+{
+  "status": "REVOKED"
+}
 ```
 
-Revoking an entry that is already revoked answers `200 OK` with `Credential already revoked` and changes nothing.
+Revoking an entry that is already revoked answers `200 OK` with `{"status":"ALREADY_REVOKED"}` and changes nothing.
 
 **Status Codes**:
 - `200 OK`: Entry revoked, or already revoked

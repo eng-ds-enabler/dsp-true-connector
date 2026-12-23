@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 @Service
 @Slf4j
@@ -52,7 +53,8 @@ public class IssuerAPIService {
      * @param constraintsData Optional constraints to verify before issuance
      * @param providedCredentials Optional list of manually provided credentials (can be null for auto-generation)
      * @return ApprovalResult containing success status and metadata
-     * @throws IllegalArgumentException if request not found or constraint verification fails
+     * @throws NoSuchElementException if the request does not exist
+     * @throws IllegalArgumentException if the request is invalid or constraint verification fails
      */
     public IssuerService.ApprovalResult approveAndDeliverCredentials(String requestId,
                                                                      Map<String, Object> customClaims,
@@ -64,7 +66,7 @@ public class IssuerAPIService {
 
         CredentialRequest credentialRequest = requestRepository.findByParticipantContextIdAndIssuerPid(
                         issuerIdentity.participant().id(), requestId)
-                .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
+                .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         List<CredentialMessage.CredentialContainer> credentials;
 
@@ -138,6 +140,8 @@ public class IssuerAPIService {
      * @param requestId The issuer PID identifier
      * @param rejectionReason The reason for rejection
      * @return true if successful
+     * @throws NoSuchElementException if the request does not exist
+     * @throws IllegalArgumentException if the request ID or rejection reason is invalid
      */
     public boolean rejectCredentialRequest(String requestId, String rejectionReason) {
         if (requestId == null || requestId.isBlank()) {
@@ -149,7 +153,7 @@ public class IssuerAPIService {
         }
 
         requestRepository.findByParticipantContextIdAndIssuerPid(issuerIdentity.participant().id(), requestId)
-                .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
+                .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         return deliveryService.rejectCredentialRequest(requestId, rejectionReason);
     }

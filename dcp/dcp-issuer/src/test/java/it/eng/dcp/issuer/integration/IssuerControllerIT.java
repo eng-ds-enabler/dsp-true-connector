@@ -640,15 +640,16 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     }
 
     /**
-     * Tests approval failure with invalid request ID.
+     * Tests that approval of a missing request returns not found.
      */
     @Test
-    void approveRequest_failure_invalidRequestId() throws Exception {
+    void approveRequest_failure_requestNotFound() throws Exception {
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", "invalid-request-id")
                         .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     // ==================== POST /issuer/requests/{requestId}/reject Tests ====================
@@ -796,10 +797,10 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     }
 
     /**
-     * Tests rejection failure with invalid request ID.
+     * Tests that rejection of a missing request returns not found.
      */
     @Test
-    void rejectRequest_failure_invalidRequestId() throws Exception {
+    void rejectRequest_failure_requestNotFound() throws Exception {
         Map<String, String> rejectionBody = new HashMap<>();
         rejectionBody.put("reason", "Invalid holder");
 
@@ -807,7 +808,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
                         .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectionBody)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     // ==================== GET /issuer/requests/{requestId} Tests ====================

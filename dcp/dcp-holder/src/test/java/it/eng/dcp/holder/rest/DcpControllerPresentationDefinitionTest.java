@@ -4,6 +4,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import it.eng.dcp.common.model.PresentationQueryMessage;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.RequestParticipantContext;
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.holder.service.HolderService;
 import it.eng.dcp.holder.service.PresentationQueryAuthorization;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -75,7 +77,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(501, response.getStatusCode().value());
-        assertEquals(DcpController.PRESENTATION_DEFINITION_NOT_SUPPORTED, response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_IMPLEMENTED,
+                "presentationDefinition is not supported; use scope"), response.getBody());
         verify(holderService, never()).createPresentation(any(), any(), any());
         verify(holderService, never()).checkRateLimit(any(), any());
     }
@@ -92,6 +95,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(400, response.getStatusCode().value());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST,
+                "Cannot specify both scope and presentationDefinition"), response.getBody());
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
 
@@ -104,6 +109,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(400, response.getStatusCode().value());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST,
+                "Must specify either scope or presentationDefinition"), response.getBody());
     }
 
     @Test

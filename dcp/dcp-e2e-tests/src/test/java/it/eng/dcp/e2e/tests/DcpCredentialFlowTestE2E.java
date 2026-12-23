@@ -1,5 +1,7 @@
 package it.eng.dcp.e2e.tests;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.DidDocument;
@@ -495,7 +497,7 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
      * </ol>
      */
     @Test
-    void credentialDeliveryWithoutNestedAccessToken_isRejected() {
+    void credentialDeliveryWithoutNestedAccessToken_isRejected() throws Exception {
         String issuerDid = getIssuerDid();
         String holderToken = generateValidToken(issuerDid);
         IssuerMetadata.CredentialObject credential = getAnyCredential();
@@ -530,7 +532,9 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
                         String.class));
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, deliveryFailure.getStatusCode());
-        assertTrue(deliveryFailure.getResponseBodyAsString().contains("Failed to deliver credentials to holder"));
+        JsonNode errorResponse = new ObjectMapper().readTree(deliveryFailure.getResponseBodyAsString());
+        assertEquals("internal_server_error", errorResponse.get("error").asText());
+        assertEquals("Internal Server Error", errorResponse.get("message").asText());
         assertEquals("RECEIVED", getRequestStatus(requestId).get("status"));
     }
 

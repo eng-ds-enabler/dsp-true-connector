@@ -72,7 +72,9 @@ class DcpControllerOfferTest {
     @BeforeEach
     void setUp() {
         lenient().when(requestParticipantContext.require(any())).thenReturn(participant);
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new DcpHolderExceptionHandler())
+                .build();
     }
 
     @Test
@@ -95,7 +97,8 @@ class DcpControllerOfferTest {
         mockMvc.perform(post("/dcp/offers")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
 
         verifyNoInteractions(holderService);
     }
@@ -107,7 +110,8 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Basic dXNlcjpwYXNz")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
 
         verifyNoInteractions(holderService);
     }
@@ -122,7 +126,8 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("unauthorized"));
 
         verify(holderService, never()).processCredentialOffer(any(), any());
     }
@@ -137,7 +142,9 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("forbidden"))
+                .andExpect(jsonPath("$.message").value("Credential offer is forbidden"));
 
         verify(holderService, never()).processCredentialOffer(any(), any());
     }
@@ -152,7 +159,8 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("forbidden"));
 
         verify(holderService, never()).processCredentialOffer(any(), any());
     }
@@ -167,7 +175,8 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER.replace("\"issuer\": \"did:web:issuer.example.com\"", "\"issuer\": 42")))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("bad_request"));
 
         verify(holderService, never()).processCredentialOffer(any(), any());
     }
@@ -183,6 +192,7 @@ class DcpControllerOfferTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("forbidden"));
     }
 }

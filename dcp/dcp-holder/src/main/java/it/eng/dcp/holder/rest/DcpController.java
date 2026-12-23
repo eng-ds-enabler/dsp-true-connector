@@ -7,6 +7,7 @@ import it.eng.dcp.common.model.PresentationQueryMessage;
 import it.eng.dcp.common.model.PresentationResponseMessage;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.RequestParticipantContext;
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.holder.exception.CredentialOfferForbiddenException;
 import it.eng.dcp.holder.service.HolderService;
 import it.eng.dcp.holder.service.PresentationQueryAuthorization;
@@ -14,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -29,7 +31,9 @@ import java.util.Map;
 @Slf4j
 public class DcpController {
 
-    static final String PRESENTATION_DEFINITION_NOT_SUPPORTED =
+    private static final String INTERNAL_ERROR_MESSAGE = "An unexpected error occurred";
+
+    private static final String PRESENTATION_DEFINITION_NOT_SUPPORTED =
             "presentationDefinition is not supported; use scope";
 
     private static final ObjectMapper OFFER_MAPPER = new ObjectMapper();
@@ -75,13 +79,13 @@ public class DcpController {
         // Check for Authorization header
         if (authorization == null || authorization.trim().isEmpty()) {
             log.error("Missing Authorization header");
-            return ResponseEntity.status(401).build();
+            return error(HttpStatus.UNAUTHORIZED, "Missing Authorization header");
         }
 
         // Extract bearer token
         if (!authorization.startsWith("Bearer ")) {
             log.error("Invalid Authorization header format");
-            return ResponseEntity.status(401).build();
+            return error(HttpStatus.UNAUTHORIZED, "Invalid Authorization header format");
         }
         String token = authorization.substring("Bearer ".length());
 
@@ -95,30 +99,30 @@ public class DcpController {
             String validationError = validatePresentationQuery(query);
             if (validationError != null) {
                 log.error("Presentation query validation failed: {}", validationError);
-                return ResponseEntity.status(400).body(validationError);
+                return error(HttpStatus.BAD_REQUEST, validationError);
             }
 
             // Presentation definitions are optional in DCP v1.0.1 (section 5.4.1.1) and are not supported
             if (query.getPresentationDefinition() != null) {
-                log.warn("Presentation query with presentationDefinition rejected: not supported");
-                return ResponseEntity.status(501).body(PRESENTATION_DEFINITION_NOT_SUPPORTED);
+                log.warn(PRESENTATION_DEFINITION_NOT_SUPPORTED);
+                return error(HttpStatus.NOT_IMPLEMENTED, PRESENTATION_DEFINITION_NOT_SUPPORTED);
             }
 
             // Rate limiting per participant and querying Verifier DID
             if (!holderService.checkRateLimit(participant.id(), verifierDid)) {
-                log.warn("Presentation query rate limit exceeded for verifier: {}", verifierDid);
-                return ResponseEntity.status(429).build();
+                log.warn("Presentation query rate limit exceeded");
+                return error(HttpStatus.TOO_MANY_REQUESTS, "Presentation query rate limit exceeded");
             }
 
             // Create presentation
             PresentationResponseMessage resp = holderService.createPresentation(query, queryAuthorization, participant);
             return ResponseEntity.ok(resp);
         } catch (SecurityException se) {
-            log.error("Security exception during presentation query - invalid token: {}", se.getMessage());
-            return ResponseEntity.status(401).build();
+            log.warn("Presentation query authentication failed");
+            return error(HttpStatus.UNAUTHORIZED, "Presentation query authentication failed");
         } catch (Exception e) {
             log.error("Error processing presentation query: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body(e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
     }
 
@@ -180,13 +184,13 @@ public class DcpController {
         // Check for Authorization header
         if (authorization == null || authorization.trim().isEmpty()) {
             log.error("Missing Authorization header");
-            return ResponseEntity.status(401).body("Missing Authorization header");
+            return error(HttpStatus.UNAUTHORIZED, "Missing Authorization header");
         }
 
         // Extract bearer token
         if (!authorization.startsWith("Bearer ")) {
             log.error("Invalid Authorization header format");
-            return ResponseEntity.status(401).body("Invalid Authorization header format");
+            return error(HttpStatus.UNAUTHORIZED, "Invalid Authorization header format");
         }
         String token = authorization.substring("Bearer ".length());
 
@@ -196,8 +200,8 @@ public class DcpController {
 
             // Validate message
             if (msg == null || msg.getStatus() == null) {
-                log.error("Invalid credential message: message or status is null");
-                return ResponseEntity.badRequest().body("Missing credential message or status");
+                log.error("Credential message or status is required");
+                return error(HttpStatus.BAD_REQUEST, "Credential message or status is required");
             }
 
             String status = msg.getStatus();
@@ -207,13 +211,8 @@ public class DcpController {
                 HolderService.CredentialReceptionResult result = holderService.processIssuedCredentials(msg, issuerDid, participant);
 
                 if (result.isEmpty()) {
-                    log.error("No credentials were saved. All {} credentials were skipped due to validation errors. Check logs for details.",
-                            result.getSkippedCount());
-                    return ResponseEntity.status(400).body(Map.of(
-                            "saved", 0,
-                            "skipped", result.getSkippedCount(),
-                            "error", "All credentials had empty or invalid payloads. Per DCP spec 6.5.2, payload must contain a Verifiable Credential."
-                    ));
+                    log.error("No valid credentials could be saved");
+                    return error(HttpStatus.BAD_REQUEST, "No valid credentials could be saved");
                 }
 
                 if (result.hasSkipped()) {
@@ -235,19 +234,19 @@ public class DcpController {
                 return ResponseEntity.ok(Map.of("status", "rejected"));
 
             } else {
-                log.error("Unknown credential message status received: {}", status);
-                return ResponseEntity.badRequest().body("Unknown status");
+                log.error("Credential message status is unsupported");
+                return error(HttpStatus.BAD_REQUEST, "Credential message status is unsupported");
             }
 
         } catch (SecurityException se) {
-            log.error("Security exception during credential reception - invalid token: {}", se.getMessage());
-            return ResponseEntity.status(401).body("Invalid token");
+            log.warn("Credential message authentication failed");
+            return error(HttpStatus.UNAUTHORIZED, "Credential message authentication failed");
         } catch (IllegalArgumentException e) {
-            log.error("Invalid credential message: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(e.getMessage());
+            log.error("Credential message is invalid");
+            return error(HttpStatus.BAD_REQUEST, "Credential message is invalid");
         } catch (Exception e) {
             log.error("Error processing credential message: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
     }
 
@@ -274,11 +273,11 @@ public class DcpController {
 
         if (authorization == null || authorization.trim().isEmpty()) {
             log.error("Missing Authorization header");
-            return ResponseEntity.status(401).body("Missing Authorization header");
+            return error(HttpStatus.UNAUTHORIZED, "Missing Authorization header");
         }
         if (!authorization.startsWith("Bearer ")) {
             log.error("Invalid Authorization header format");
-            return ResponseEntity.status(401).body("Invalid Authorization header format");
+            return error(HttpStatus.UNAUTHORIZED, "Invalid Authorization header format");
         }
         String token = authorization.substring("Bearer ".length());
 
@@ -291,17 +290,21 @@ public class DcpController {
             boolean accepted = holderService.processCredentialOffer(com, participant);
             return ResponseEntity.ok(Map.of("accepted", accepted));
         } catch (SecurityException se) {
-            log.error("Security exception during credential offer - invalid token: {}", se.getMessage());
-            return ResponseEntity.status(401).body("Invalid token");
+            log.warn("Credential offer authentication failed");
+            return error(HttpStatus.UNAUTHORIZED, "Credential offer authentication failed");
         } catch (CredentialOfferForbiddenException fe) {
-            log.error("Credential offer rejected: {}", fe.getMessage());
-            return ResponseEntity.status(403).body(fe.getMessage());
+            log.warn("Credential offer is forbidden");
+            return error(HttpStatus.FORBIDDEN, "Credential offer is forbidden");
         } catch (IllegalArgumentException e) {
-            log.error("Invalid credential offer: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(e.getMessage());
+            log.error("Credential offer is invalid");
+            return error(HttpStatus.BAD_REQUEST, "Credential offer is invalid");
         } catch (Exception e) {
             log.error("Error processing credential offer: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
+    }
+
+    private ResponseEntity<DcpErrorResponse> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(DcpErrorResponse.from(status, message));
     }
 }
