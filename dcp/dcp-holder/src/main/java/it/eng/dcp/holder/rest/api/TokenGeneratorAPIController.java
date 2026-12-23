@@ -60,6 +60,7 @@ public class TokenGeneratorAPIController {
         String accessToken = request.get("accessToken");
 
         if (audienceDid == null || audienceDid.isBlank()) {
+            log.warn("Token generation rejected because audienceDid is missing");
             return error(HttpStatus.BAD_REQUEST);
         }
 
@@ -101,6 +102,10 @@ public class TokenGeneratorAPIController {
         ParticipantContext participant = requestParticipantContext.requireForAdmin(httpRequest, principal);
 
         log.info("Received form-urlencoded request to generate Self-Issued ID Token");
+        if (audience == null || audience.isBlank()) {
+            log.warn("Form token generation rejected because audience is missing");
+            return error(HttpStatus.BAD_REQUEST);
+        }
 
         try {
 //            audience = "did:web:localhost:8080:holder";  // Hardcoded for dummy testing

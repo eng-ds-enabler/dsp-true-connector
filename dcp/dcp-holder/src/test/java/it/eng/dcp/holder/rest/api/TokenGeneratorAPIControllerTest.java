@@ -82,4 +82,14 @@ class TokenGeneratorAPIControllerTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         assertEquals(DcpErrorResponse.from(HttpStatus.INTERNAL_SERVER_ERROR), response.getBody());
     }
+
+    @Test
+    @DisplayName("Missing form audience returns a generic bad-request error")
+    void generateTokenFromForm_missingAudience_returnsGenericError() {
+        ResponseEntity<?> response = controller.generateTokenFromForm(
+                "client_credentials", "client-1", "secret", null, null, request, principal);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), response.getBody());
+    }
 }
