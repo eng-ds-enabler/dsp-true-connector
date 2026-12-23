@@ -31,6 +31,8 @@ import java.util.Map;
 @Slf4j
 public class DcpController {
 
+    private static final String INTERNAL_ERROR_MESSAGE = "An unexpected error occurred";
+
     private static final String PRESENTATION_DEFINITION_NOT_SUPPORTED =
             "presentationDefinition is not supported; use scope";
 
@@ -120,7 +122,7 @@ public class DcpController {
             return error(HttpStatus.UNAUTHORIZED, "Presentation query authentication failed");
         } catch (Exception e) {
             log.error("Error processing presentation query: {}", e.getMessage(), e);
-            return error(HttpStatus.INTERNAL_SERVER_ERROR);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
     }
 
@@ -244,7 +246,7 @@ public class DcpController {
             return error(HttpStatus.BAD_REQUEST, "Credential message is invalid");
         } catch (Exception e) {
             log.error("Error processing credential message: {}", e.getMessage(), e);
-            return error(HttpStatus.INTERNAL_SERVER_ERROR);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
     }
 
@@ -298,12 +300,8 @@ public class DcpController {
             return error(HttpStatus.BAD_REQUEST, "Credential offer is invalid");
         } catch (Exception e) {
             log.error("Error processing credential offer: {}", e.getMessage(), e);
-            return error(HttpStatus.INTERNAL_SERVER_ERROR);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR, INTERNAL_ERROR_MESSAGE);
         }
-    }
-
-    private ResponseEntity<DcpErrorResponse> error(HttpStatus status) {
-        return ResponseEntity.status(status).body(DcpErrorResponse.from(status));
     }
 
     private ResponseEntity<DcpErrorResponse> error(HttpStatus status, String message) {

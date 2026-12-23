@@ -162,7 +162,7 @@ class DcpControllerTest {
                         .content(QUERY_BODY))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error").value("internal_server_error"))
-                .andExpect(jsonPath("$.message").value("Internal Server Error"))
+                .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
                 .andExpect(content().string(not(containsString("internal database detail"))));
     }
 
