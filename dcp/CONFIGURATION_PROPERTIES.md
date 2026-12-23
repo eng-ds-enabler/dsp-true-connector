@@ -237,14 +237,16 @@ dcp.revocation.cache.ttlSeconds=600
 
 ## 9. Token Validation
 
-Controls tolerance when validating the timing claims of incoming self-issued ID tokens.
+Controls timing validation and the maximum accepted lifetime of incoming Self-Issued ID Tokens.
 
 | Property | Required | Default | Description |
 |---|---|---|---|
 | `dcp.clock-skew-seconds` | No | `120` | Allowed clock skew in seconds when verifying `exp`, `nbf`, and `iat` JWT claims. Increase if your environment has clock synchronisation issues. Must be `>= 0`. |
+| `dcp.token.max-lifetime-seconds` | No | `600` | Maximum allowed difference between the `exp` and `iat` claims of a Self-Issued ID Token, in seconds. Must be `>= 1`. |
 
 ```properties
 dcp.clock-skew-seconds=120
+dcp.token.max-lifetime-seconds=600
 ```
 
 ---

@@ -177,7 +177,8 @@ public class CredentialDeliveryService {
                     ISSUER_SOURCE,
                     holderDid, null, null,
                     issuerPid,
-                    Map.of("issuerPid", issuerPid, "holderDid", holderDid, "reason", e.getMessage()));
+                    Map.of("issuerPid", issuerPid, "holderDid", holderDid,
+                            "reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             return false;
         }
     }

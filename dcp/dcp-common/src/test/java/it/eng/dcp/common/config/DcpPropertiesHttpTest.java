@@ -33,6 +33,25 @@ class DcpPropertiesHttpTest {
     }
 
     @Test
+    @DisplayName("Binds the maximum Self-Issued ID Token lifetime")
+    void bindsTokenValidationProperties() {
+        MapConfigurationPropertySource source = new MapConfigurationPropertySource(Map.of(
+                "dcp.token.max-lifetime-seconds", "900"));
+
+        DcpProperties properties = new Binder(source)
+                .bind("dcp", Bindable.of(DcpProperties.class))
+                .get();
+
+        assertEquals(900, properties.getToken().getMaxLifetimeSeconds());
+    }
+
+    @Test
+    @DisplayName("Self-Issued ID Token lifetime defaults to ten minutes")
+    void tokenLifetimeHasFiniteDefault() {
+        assertEquals(600, new DcpProperties().getToken().getMaxLifetimeSeconds());
+    }
+
+    @Test
     @DisplayName("Defaults to bounded outbound HTTP timeouts and a one MiB DID response limit")
     void httpPropertiesHaveFiniteDefaults() {
         DcpProperties.Http properties = new DcpProperties.Http();

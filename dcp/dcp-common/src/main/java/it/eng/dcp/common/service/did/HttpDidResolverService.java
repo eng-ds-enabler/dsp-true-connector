@@ -143,6 +143,7 @@ public class HttpDidResolverService implements DidResolverService {
      * @return the selected verification method, or empty if no key satisfies the selection rules
      * @throws DidResolutionException if the DID document cannot be fetched or the selected JWK cannot be parsed
      */
+    @Override
     public Optional<ResolvedVerificationMethod> resolveVerificationMethod(String did, String kid,
             String verificationRelationship) throws DidResolutionException {
         if (did == null) {

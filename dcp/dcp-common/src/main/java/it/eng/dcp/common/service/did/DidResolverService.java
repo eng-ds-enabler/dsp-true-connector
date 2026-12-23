@@ -5,6 +5,7 @@ import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.DidDocument;
 
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * Service for resolving DIDs and extracting public keys.
@@ -37,6 +38,18 @@ public interface DidResolverService {
      * @throws DidResolutionException when resolution fails or the DID document is malformed
      */
     JWK resolvePublicKey(String did, String kid, String verificationRelationship) throws DidResolutionException;
+
+    /**
+     * Resolves the verification method selected by a DID and key ID.
+     *
+     * @param did the DID to resolve
+     * @param kid the key ID, or null when the token has no {@code kid} header
+     * @param verificationRelationship the required relationship, or null for any
+     * @return the selected method and its absolute DID URL, or empty when no method matches
+     * @throws DidResolutionException when resolution fails or the document is malformed
+     */
+    Optional<ResolvedVerificationMethod> resolveVerificationMethod(String did, String kid,
+            String verificationRelationship) throws DidResolutionException;
 
     /**
      * Fetches and returns a DID document for the given DID.

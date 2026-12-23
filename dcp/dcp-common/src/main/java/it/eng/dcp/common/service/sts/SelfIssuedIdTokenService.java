@@ -8,12 +8,14 @@ import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.audit.DcpAuditEventType;
+import it.eng.dcp.common.config.DcpProperties;
 import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.participant.ParticipantKeyProvider;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.did.DidResolverService;
+import it.eng.dcp.common.service.did.ResolvedVerificationMethod;
 import it.eng.dcp.common.util.DidUrlConverter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,11 +24,14 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.text.ParseException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -58,11 +63,15 @@ public class SelfIssuedIdTokenService {
     /** Default clock skew in seconds, used when {@code dcp.clock-skew-seconds} is not set. */
     static final long DEFAULT_CLOCK_SKEW_SECONDS = 120;
 
+    /** Default maximum lifetime for Self-Issued ID Tokens, in seconds. */
+    static final long DEFAULT_MAX_TOKEN_LIFETIME_SECONDS = 600;
+
 //    private final String connectorDid;
     private final DidResolverService didResolver;
     private final JtiReplayCache jtiCache;
     private final ParticipantKeyProvider keyProvider;
     private final DcpAuditEventPublisher auditPublisher;
+    private final long maxTokenLifetimeSeconds;
 
     /**
      * Clock skew in seconds allowed on {@code nbf}, {@code exp} and {@code iat}; a used {@code jti} is
@@ -73,7 +82,14 @@ public class SelfIssuedIdTokenService {
     // Test hook to override the signing key with a specific EC JWK (used in unit tests)
     private ECKey overrideSigningKey;
 
-    @Autowired
+    /**
+     * Creates a token service with the default maximum token lifetime.
+     *
+     * @param didResolver service for resolving DID documents and verification methods
+     * @param jtiCache cache for preventing token replay
+     * @param keyProvider provider of participant signing keys
+     * @param auditPublisher publisher for token audit events
+     */
     public SelfIssuedIdTokenService(
 //            @Value("${dcp.connector.did:}") String connectorDid,
             DidResolverService didResolver,
@@ -81,10 +97,43 @@ public class SelfIssuedIdTokenService {
             ParticipantKeyProvider keyProvider,
             DcpAuditEventPublisher auditPublisher) {
 //        this.connectorDid = connectorDid;
+        this(didResolver, jtiCache, keyProvider, auditPublisher, DEFAULT_MAX_TOKEN_LIFETIME_SECONDS);
+    }
+
+    /**
+     * Creates a token service using the configured maximum token lifetime.
+     *
+     * @param didResolver service for resolving DID documents and verification methods
+     * @param jtiCache cache for preventing token replay
+     * @param keyProvider provider of participant signing keys
+     * @param auditPublisher publisher for token audit events
+     * @param dcpProperties DCP configuration properties
+     */
+    @Autowired
+    public SelfIssuedIdTokenService(
+            DidResolverService didResolver,
+            JtiReplayCache jtiCache,
+            ParticipantKeyProvider keyProvider,
+            DcpAuditEventPublisher auditPublisher,
+            DcpProperties dcpProperties) {
+        this(didResolver, jtiCache, keyProvider, auditPublisher,
+                dcpProperties.getToken().getMaxLifetimeSeconds());
+    }
+
+    private SelfIssuedIdTokenService(
+            DidResolverService didResolver,
+            JtiReplayCache jtiCache,
+            ParticipantKeyProvider keyProvider,
+            DcpAuditEventPublisher auditPublisher,
+            long maxTokenLifetimeSeconds) {
         this.didResolver = didResolver;
         this.jtiCache = jtiCache;
         this.keyProvider = keyProvider;
         this.auditPublisher = auditPublisher;
+        if (maxTokenLifetimeSeconds < 1) {
+            throw new IllegalArgumentException("dcp.token.max-lifetime-seconds must be at least 1");
+        }
+        this.maxTokenLifetimeSeconds = maxTokenLifetimeSeconds;
     }
 
     /**
@@ -162,7 +211,8 @@ public class SelfIssuedIdTokenService {
                     "Failed to create and sign token for audience: " + audienceDid + ": " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("audience", audienceDid, "error", e.getMessage()));
+                    Map.of("audience", audienceDid,
+                            "error", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw new RuntimeException("Failed to create and sign token", e);
         }
     }
@@ -174,12 +224,12 @@ public class SelfIssuedIdTokenService {
      * <ul>
      *   <li>Parses the JWT and extracts issuer/kid</li>
      *   <li>Rejects a token typed as an access token ({@code typ} {@value #ACCESS_TOKEN_TYPE})</li>
-     *   <li>Checks iss == sub and aud == this participant's DID</li>
+     *   <li>Checks iss == sub and that an audience entry matches this participant's DID</li>
      *   <li>Resolves the {@code sub} DID document and checks sub == DID Document id</li>
      *   <li>Selects the key per the kid rules (kid match; no kid: the single verification method)
-     *       and requires the {@code capabilityInvocation} relationship</li>
+     *       and requires the {@code capabilityInvocation} relationship and {@code sub} ownership</li>
      *   <li>Verifies the signature with the selected key (EC keys; other key types are rejected)</li>
-     *   <li>Checks token expiry, not-before, and issue time</li>
+     *   <li>Checks token expiry, not-before, issue time, and the configured maximum lifetime</li>
      *   <li>Prevents replay attacks using JTI tracking</li>
      * </ul>
      * 
@@ -189,13 +239,15 @@ public class SelfIssuedIdTokenService {
      * @throws SecurityException if validation or parsing fails
      */
     public JWTClaimsSet validateToken(String token, ParticipantContext participant) {
+        String issuer = null;
+        String subject = null;
+        String kid = null;
         try {
             SignedJWT jwt = SignedJWT.parse(token);
             JWTClaimsSet claims = jwt.getJWTClaimsSet();
-            String issuer = claims.getIssuer();
-            String subject = claims.getSubject();
-            String aud = claims.getAudience() != null && !claims.getAudience().isEmpty() ? claims.getAudience().get(0) : null;
-            String kid = jwt.getHeader().getKeyID();
+            issuer = claims.getIssuer();
+            subject = claims.getSubject();
+            kid = jwt.getHeader().getKeyID();
 
             log.debug("Validating Self-Issued ID Token: iss={}, kid={}", issuer, kid);
 
@@ -211,8 +263,13 @@ public class SelfIssuedIdTokenService {
             }
 
             String connectorDid = participant.did();
-            // 2. aud must match verifierDid (using robust DID comparison)
-            if (aud == null || connectorDid == null || !DidUrlConverter.compareDids(aud, connectorDid)) {
+            // 2. At least one audience must match this participant DID.
+            List<String> audiences = claims.getAudience();
+            String aud = audiences == null ? null : audiences.stream()
+                    .filter(audience -> DidUrlConverter.compareDids(audience, connectorDid))
+                    .findFirst()
+                    .orElse(null);
+            if (aud == null) {
                 throw new SecurityException("aud claim must match verifier DID");
             }
 
@@ -231,11 +288,17 @@ public class SelfIssuedIdTokenService {
                 throw new SecurityException("sub must equal the resolved DID Document id");
             }
 
-            // 4. Resolve the public key for sub DID and kid with capabilityInvocation
-            JWK jwk = didResolver.resolvePublicKey(subject, kid, DidDocument.CAPABILITY_INVOCATION);
-            if (jwk == null) {
+            // 4. Resolve the public key for sub DID and kid with capabilityInvocation.
+            Optional<ResolvedVerificationMethod> resolvedMethod =
+                    didResolver.resolveVerificationMethod(subject, kid, DidDocument.CAPABILITY_INVOCATION);
+            if (resolvedMethod.isEmpty()) {
                 throw new SecurityException("No JWK found for sub DID with capabilityInvocation");
             }
+            ResolvedVerificationMethod verificationMethod = resolvedMethod.get();
+            if (!DidUrlConverter.compareDids(verificationMethod.id(), subject)) {
+                throw new SecurityException("Resolved verification method does not belong to sub DID");
+            }
+            JWK jwk = verificationMethod.publicKey();
 
             // 5. Verify signature
             if (!jwt.verify(createVerifier(jwk))) {
@@ -267,6 +330,11 @@ public class SelfIssuedIdTokenService {
             if (now.isBefore(iat.toInstant().minusSeconds(clockSkewSeconds))) {
                 throw new SecurityException("Token issued in the future (iat)");
             }
+            long tokenLifetimeSeconds = Duration.between(iat.toInstant(), exp.toInstant()).getSeconds();
+            if (tokenLifetimeSeconds < 0 || tokenLifetimeSeconds > maxTokenLifetimeSeconds) {
+                throw new SecurityException("Token lifetime exceeds maximum lifetime of "
+                        + maxTokenLifetimeSeconds + " seconds");
+            }
 
             // 9. jti must be present and not used before
             String jti = claims.getJWTID();
@@ -291,14 +359,15 @@ public class SelfIssuedIdTokenService {
                     Map.of("subject", subject, "audience", aud != null ? aud : ""));
             return claims;
         } catch (SecurityException e) {
-            log.warn("Token validation failed: {}", e.getMessage());
+            log.warn("Self-Issued ID Token rejected: iss={}, sub={}, kid={}, reason={}",
+                    issuer, subject, kid, e.getMessage());
             auditPublisher.publishEvent(
                     participant.id(),
                     DcpAuditEventType.TOKEN_VALIDATION_FAILED,
                     "Token validation failed: " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("reason", e.getMessage()));
+                    Map.of("reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw e;
         } catch (DidResolutionException e) {
             log.warn("Token validation failed - DID resolution error: {}", e.getMessage());
@@ -308,7 +377,7 @@ public class SelfIssuedIdTokenService {
                     "Token validation failed - DID resolution error: " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("reason", e.getMessage()));
+                    Map.of("reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw new SecurityException("Failed to resolve DID: " + e.getMessage(), e);
         } catch (JOSEException e) {
             log.warn("Token validation failed - signature verification error: {}", e.getMessage());
@@ -318,7 +387,7 @@ public class SelfIssuedIdTokenService {
                     "Token validation failed - signature verification error: " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("reason", e.getMessage()));
+                    Map.of("reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw new SecurityException("Invalid signature", e);
         } catch (ParseException e) {
             log.error("Token validation failed - parse/crypto error: {}", e.getMessage());
@@ -328,7 +397,7 @@ public class SelfIssuedIdTokenService {
                     "Token validation failed - invalid token format: " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("reason", e.getMessage()));
+                    Map.of("reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw new SecurityException("Invalid token format", e);
         }
     }
@@ -520,7 +589,8 @@ public class SelfIssuedIdTokenService {
                     "Failed to sign access token for verifier: " + verifierDid + ": " + e.getMessage(),
                     "common",
                     null, null, null, null,
-                    Map.of("verifier", verifierDid, "error", e.getMessage()));
+                    Map.of("verifier", verifierDid,
+                            "error", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             throw new RuntimeException("Failed to sign access token", e);
         }
     }
@@ -624,14 +694,15 @@ public class SelfIssuedIdTokenService {
      * @param reason the rejection reason, without token content
      */
     private void auditAccessTokenRejected(ParticipantContext participant, String reason) {
-        log.warn("Access token validation failed: {}", reason);
+        String safeReason = Objects.toString(reason, "Unknown access token validation error");
+        log.warn("Access token validation failed: {}", safeReason);
         auditPublisher.publishEvent(
                 participant.id(),
                 DcpAuditEventType.TOKEN_VALIDATION_FAILED,
-                "Access token validation failed: " + reason,
+                "Access token validation failed: " + safeReason,
                 "common",
                 null, null, null, null,
-                Map.of("reason", reason));
+                Map.of("reason", safeReason));
     }
 
     /**
