@@ -41,6 +41,7 @@ Apply two distinct changes — one permanent DSP compliance fix and one reversib
 
 ## Rationale
 - Separating the permanent `oneOf` fix from the `/consumer/negotiations/offers` route alias restores 65/65 DSP TCK compliance (including `CN_C:01-02`) without breaking provider-initiated negotiations or existing callers.
+- **TCK independence**: the `/consumer/negotiations/offers` route alias is **not** required to pass the DSP TCK — both `mvn -pl connector -Ptck verify` and `tck_compliance.yml` pass 65/65 (100%) without it, because the TCK only tests consumer-initiated negotiations. The alias exists solely to keep the provider-initiated negotiation flow (and `build.yml`'s `negotiation-api-with-counteroffer-tests` Newman job) working under the current co-hosted routing.
 - DSP `2025-1-err2` (`common.protocol.md`) explicitly allows exposing distinct `<base>` paths on one host; treating `/{tenantId}/consumer` as the consumer `<base>` places all six consumer negotiation endpoints (`GET /negotiations/{consumerPid}`, `POST /negotiations/offers`, and `POST /negotiations/{consumerPid}/{offers,agreement,events,termination}`) under one consistent base path.
 - `ConnectorSecurityConfig` already matches `"/*/consumer/**"` in the protocol security chain, and `OpenApiDocsDriftIT` passes with the dual path mapping without altering OpenAPI operation IDs.
 - Behavior is directly verified by `ContractNegotiationAPIServiceTest` (`sendContractRequestMessageAsCounteroffer_success`, `postContractOffer_success`), `ContractNegotiationOfferedIT` (`createNegotiationWithOffer_success`, `createNegotiationWithOffer_consumerCallbackPath_success`), `OpenApiDocsDriftIT`, `mvn -pl connector -Ptck verify` (65/65), `tck_compliance.yml` (65/65), and `negotiation-api-with-counteroffer-tests`.
@@ -68,11 +69,13 @@ Apply two distinct changes — one permanent DSP compliance fix and one reversib
 - `ContractNegotiationAPIService.sendContractOfferMessage`: keep `.callbackAddress(forwardTo)` (and its assertion in `ContractNegotiationAPIServiceTest#postContractOffer_success`) for as long as provider-initiated offers are supported.
 
 ### Option A — Drop only the `/consumer/negotiations/offers` route alias
-Use this if provider and consumer roles are later given separate base URLs/hosts or if a future DSP revision adds a consumer callback handshake to provider-initiated offers:
+Use this if provider and consumer roles are later given separate base URLs/hosts, if a future DSP revision adds a consumer callback handshake to provider-initiated offers, or if the team accepts dropping working provider-initiated flows while keeping 100% DSP TCK compliance (both in-repo and Docker TCK remain 65/65 without this mapping):
 
 1. `negotiation/src/main/java/it/eng/negotiation/rest/protocol/ContractNegotiationConsumerCallbackController.java`: change `@PostMapping({"/negotiations/offers", "/consumer/negotiations/offers"})` back to `@PostMapping("/negotiations/offers")`.
 2. `connector/src/test/java/it/eng/connector/integration/negotiation/ContractNegotiationOfferedIT.java`: remove `createNegotiationWithOffer_consumerCallbackPath_success`.
-3. `ci/docker/test-cases/negotiation-api-with-counteroffer-tests/negotiation-api-with-counteroffer-tests.json`: change `"Forward-To": "{{CONSUMER_PROTOCOL_ENDPOINT}}/consumer"` back to `"{{CONSUMER_PROTOCOL_ENDPOINT}}"` (matching the new routing) or convert the collection to consumer-initiated `POST /api/v1/negotiations/request`.
+3. `ci/docker/test-cases/negotiation-api-with-counteroffer-tests/negotiation-api-with-counteroffer-tests.json`:
+   - if provider/consumer roles have separate routing, change `"Forward-To": "{{CONSUMER_PROTOCOL_ENDPOINT}}/consumer"` back to `"{{CONSUMER_PROTOCOL_ENDPOINT}}"`;
+   - otherwise (if keeping co-hosted routing and accepting that provider-initiated follow-up callbacks fail after the initial `201 Created`), convert the Newman collection to start with a consumer-initiated `POST /api/v1/negotiations/request` followed by provider and consumer counter-offers, or `build.yml`'s `negotiation-api-with-counteroffer-tests` job will fail.
 4. Mark this ADR `Superseded`, move it to `doc/decisions/deprecated/`, and update `doc/decisions/README.md`.
 
 ### Option B — Drop provider-initiated negotiations altogether
