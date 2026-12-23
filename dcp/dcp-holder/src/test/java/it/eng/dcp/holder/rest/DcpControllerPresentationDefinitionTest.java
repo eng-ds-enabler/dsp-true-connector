@@ -77,7 +77,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(501, response.getStatusCode().value());
-        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_IMPLEMENTED), response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_IMPLEMENTED,
+                "presentationDefinition is not supported; use scope"), response.getBody());
         verify(holderService, never()).createPresentation(any(), any(), any());
         verify(holderService, never()).checkRateLimit(any(), any());
     }
@@ -94,7 +95,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(400, response.getStatusCode().value());
-        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST,
+                "Cannot specify both scope and presentationDefinition"), response.getBody());
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
 
@@ -107,7 +109,8 @@ class DcpControllerPresentationDefinitionTest {
         ResponseEntity<?> response = controller.queryPresentations(BEARER, query, request);
 
         assertEquals(400, response.getStatusCode().value());
-        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), response.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST,
+                "Must specify either scope or presentationDefinition"), response.getBody());
     }
 
     @Test

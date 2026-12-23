@@ -143,7 +143,8 @@ class DcpControllerOfferTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(OFFER))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("forbidden"));
+                .andExpect(jsonPath("$.error").value("forbidden"))
+                .andExpect(jsonPath("$.message").value("Credential offer is forbidden"));
 
         verify(holderService, never()).processCredentialOffer(any(), any());
     }

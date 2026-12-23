@@ -23,4 +23,13 @@ class DcpErrorResponseTest {
         assertEquals("internal_server_error", json.get("error").asText());
         assertEquals("Internal Server Error", json.get("message").asText());
     }
+
+    @Test
+    @DisplayName("Error response can use a fixed caller-facing message")
+    void from_withMessage_usesProvidedMessage() {
+        DcpErrorResponse response = DcpErrorResponse.from(HttpStatus.BAD_REQUEST, "audience is required");
+
+        assertEquals("bad_request", response.error());
+        assertEquals("audience is required", response.message());
+    }
 }

@@ -135,8 +135,9 @@ either kind returns 401.
 `POST /dcp/presentations/query` supports `scope` queries only. A query carrying `presentationDefinition` (Presentation Exchange) is answered with `501 Not Implemented` after the token check and structural validation, as DCP v1.0.1 §5.4.1.1 allows. A query with both `scope` and `presentationDefinition`, or with neither, returns `400`.
 
 Controller-generated errors from Holder protocol and dev token-generation endpoints use a generic JSON response
-with `error` and `message` fields. The error code is the lower-case HTTP status name, and the message is the generic
-HTTP reason phrase; exception details are logged server-side and are not returned to callers.
+with `error` and `message` fields. The error code is the lower-case HTTP status name. Known request-validation
+errors may use a fixed, sanitized explanation; unexpected errors use a generic message. Responses never include
+exception details or echo request values; unexpected failure details remain in server logs.
 
 ## Configuration Properties
 

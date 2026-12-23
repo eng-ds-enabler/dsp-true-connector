@@ -85,7 +85,7 @@ class DcpControllerTest {
         mockMvc.perform(post(QUERY_PATH).contentType(MediaType.APPLICATION_JSON).content(QUERY_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("unauthorized"))
-                .andExpect(jsonPath("$.message").value("Unauthorized"));
+                .andExpect(jsonPath("$.message").value("Missing Authorization header"));
         verify(holderService, never()).authorizePresentationQuery(anyString(), any());
     }
 
@@ -101,6 +101,7 @@ class DcpControllerTest {
                         .content(QUERY_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(jsonPath("$.message").value("Presentation query authentication failed"))
                 .andExpect(content().string(not(containsString("no access token"))));
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
@@ -117,6 +118,7 @@ class DcpControllerTest {
                         .content(QUERY_BODY))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("unauthorized"))
+                .andExpect(jsonPath("$.message").value("Presentation query authentication failed"))
                 .andExpect(content().string(not(containsString("not issued by"))));
         verify(holderService, never()).createPresentation(any(), any(), any());
     }
@@ -192,6 +194,21 @@ class DcpControllerTest {
                 .andExpect(jsonPath("$.error").value("unauthorized"));
         verify(holderService, never()).processIssuedCredentials(any(), anyString(), any());
         verify(holderService, never()).processRejectedCredentials(any(), any());
+    }
+
+    @Test
+    @DisplayName("An unsupported credential status is not echoed in the error")
+    void receiveCredentials_unknownStatus_returnsGenericBadRequest() throws Exception {
+        when(holderService.authorizeIssuer("id-token", participant)).thenReturn("did:web:issuer.example");
+
+        mockMvc.perform(post(CREDENTIALS_PATH)
+                        .header("Authorization", "Bearer id-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(CREDENTIAL_MESSAGE.replace("ISSUED", "private-status")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("bad_request"))
+                .andExpect(jsonPath("$.message").value("Credential message status is unsupported"))
+                .andExpect(content().string(not(containsString("private-status"))));
     }
 
     @Test
