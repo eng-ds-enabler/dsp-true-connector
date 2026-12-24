@@ -6,6 +6,8 @@ import it.eng.negotiation.model.NegotiationMockObjectUtil;
 import it.eng.negotiation.service.AgreementAPIService;
 import it.eng.tools.controller.ApiEndpoints;
 import it.eng.tools.response.GenericApiResponse;
+import it.eng.tools.usagecontrol.PolicyEnforcementOutcome;
+import it.eng.tools.usagecontrol.PolicyEnforcementResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class InternalAgreementControllerTest {
@@ -38,7 +41,7 @@ class InternalAgreementControllerTest {
 				InternalAgreementController.class.getAnnotation(RequestMapping.class).path());
 		assertNotNull(InternalAgreementController.class.getAnnotation(Hidden.class));
 		PostMapping enforce = InternalAgreementController.class
-				.getDeclaredMethod("enforceAgreement", String.class).getAnnotation(PostMapping.class);
+				.getDeclaredMethod("enforceAgreement", String.class, boolean.class).getAnnotation(PostMapping.class);
 		assertArrayEquals(new String[]{"/{agreementId}/enforce"}, enforce.path());
 		assertArrayEquals(new String[]{MediaType.APPLICATION_JSON_VALUE}, enforce.consumes());
 	}
@@ -47,9 +50,24 @@ class InternalAgreementControllerTest {
 	@DisplayName("Enforce agreement")
 	void enforceAgreement() {
 		doNothing().when(agreementAPIService).enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId());
-		ResponseEntity<GenericApiResponse<String>> response = controller.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId());
+		ResponseEntity<GenericApiResponse<PolicyEnforcementResult>> response =
+				controller.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), false);
 		assertNotNull(response);
 		assertTrue(response.getBody().isSuccess());
+		assertNotNull(response.getBody().getData());
+		assertEquals(PolicyEnforcementOutcome.ALLOW, response.getBody().getData().outcome());
+	}
+
+	@Test
+	@DisplayName("Enforce agreement with skipCount=true forwards to provider-side enforcement")
+	void enforceAgreement_skipCount() {
+		doNothing().when(agreementAPIService).enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), true);
+		ResponseEntity<GenericApiResponse<PolicyEnforcementResult>> response =
+				controller.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), true);
+		assertNotNull(response);
+		assertTrue(response.getBody().isSuccess());
+		assertEquals(PolicyEnforcementOutcome.ALLOW, response.getBody().getData().outcome());
+		verify(agreementAPIService).enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), true);
 	}
 	
 	@Test
@@ -58,6 +76,6 @@ class InternalAgreementControllerTest {
 		doThrow(new ContractNegotiationAPIException("Something not correct - tests"))
 		.when(agreementAPIService).enforceAgreement(any(String.class));
 		assertThrows(ContractNegotiationAPIException.class, 
-				() -> controller.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId()));
+				() -> controller.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), false));
 	}
 }
