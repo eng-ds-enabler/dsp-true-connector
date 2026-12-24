@@ -106,7 +106,7 @@ public class AutomaticDataTransferService {
                     phase, id, attemptNumber, totalAttempts);
         } catch (Exception e) {
             Throwable cause = (e instanceof CompletionException && e.getCause() != null) ? e.getCause() : e;
-            if (cause instanceof TransferPolicyDeniedException) {
+            if (cause instanceof TransferPolicyDeniedException && IConstants.ROLE_PROVIDER.equals(tp.getRole())) {
                 log.warn("Auto transfer phase [{}] terminated immediately due to policy denial for TransferProcess {}: {}",
                         phase, id, cause.getMessage());
                 return;
