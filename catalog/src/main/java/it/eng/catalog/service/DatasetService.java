@@ -8,7 +8,6 @@ import it.eng.catalog.model.Distribution;
 import it.eng.catalog.repository.DatasetRepository;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.model.Artifact;
-import it.eng.tools.model.ArtifactType;
 import it.eng.tools.model.IConstants;
 import it.eng.tools.s3.service.S3ClientService;
 import it.eng.tools.service.AuditEventPublisher;
@@ -16,7 +15,6 @@ import it.eng.tools.service.TenantBucketResolver;
 import it.eng.tools.service.TenantContextHolder;
 import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -74,8 +72,7 @@ public class DatasetService {
 
         List<String> files = s3ClientService.listFiles(tenantBucketResolver.resolveBucketName());
 
-        if (dataset.getArtifact() != null && dataset.getArtifact().getArtifactType() == ArtifactType.FILE
-                && !files.contains(dataset.getId())) {
+        if (dataset.getArtifact() != null && !files.contains(dataset.getId())) {
             publisher.publishEvent(AuditEventType.PROTOCOL_CATALOG_DATASET_NOT_FOUND,
                     "Dataset is empty or not complete",
                     Map.of("role", IConstants.ROLE_PROTOCOL,
@@ -131,20 +128,18 @@ public class DatasetService {
      * Saves a dataset to the repository and updates the catalog.
      * Stamps the current tenant ID on the dataset before persisting.
      *
-     * @param dataset       the dataset to be saved
-     * @param externalURL   URL of external data
-     * @param file          File that is going to be stored in database locally
-     * @param authorization File storage authorization
+     * @param dataset the dataset to be saved
+     * @param file    the artifact file, stored in the tenant's S3 bucket under the dataset id
      * @return saved dataset
      * @throws InternalServerErrorAPIException if saving fails
      */
-    public Dataset saveDataset(Dataset dataset, MultipartFile file, String externalURL, String authorization) {
+    public Dataset saveDataset(Dataset dataset, MultipartFile file) {
         tenantGuard.checkNewDataset(dataset);
         Dataset savedDataSet = null;
         try {
 //			TODO revert changes in case of failure
             String tenantId = TenantContextHolder.getTenantId();
-            Artifact artifact = artifactService.uploadArtifact(dataset.getId(), file, externalURL, authorization);
+            Artifact artifact = artifactService.uploadArtifact(dataset.getId(), file);
             Dataset datasetWithArtifact = addArtifactToDataset(dataset, artifact);
             if (tenantId != null) {
                 datasetWithArtifact.injectTenantId(tenantId);
@@ -163,16 +158,14 @@ public class DatasetService {
     /**
      * Updates a dataset in the repository.
      *
-     * @param id            the unique ID of the dataset to be updated
-     * @param newDataset    the dataset with new data
-     * @param externalURL   URL of external data
-     * @param file          File that is going to be stored in database locally
-     * @param authorization File storage authorization
+     * @param id         the unique ID of the dataset to be updated
+     * @param newDataset the dataset with new data
+     * @param file       optional replacement artifact file, stored in the tenant's S3 bucket under the dataset id
      * @return the updated dataset
      * @throws ResourceNotFoundAPIException    if no data service is found with the provided ID
      * @throws InternalServerErrorAPIException if updating fails
      */
-    public Dataset updateDataset(String id, Dataset newDataset, MultipartFile file, String externalURL, String authorization) {
+    public Dataset updateDataset(String id, Dataset newDataset, MultipartFile file) {
         Dataset existingDataset = getDatasetByIdForApi(id);
         tenantGuard.checkDatasetReferences(newDataset);
         Dataset updatedDataset = null;
@@ -187,12 +180,12 @@ public class DatasetService {
                 // use the old dataset if we are updating only the artifact
                 updatedDataset = existingDataset;
             }
-            if (file != null || StringUtils.isNotBlank(externalURL)) {
-                Artifact newArtifact = artifactService.uploadArtifact(existingDataset.getId(), file, externalURL, authorization);
+            if (file != null) {
+                Artifact newArtifact = artifactService.uploadArtifact(existingDataset.getId(), file);
                 updatedDataset = addArtifactToDataset(updatedDataset, newArtifact);
                 // remove old artifact
                 if (oldArtifact != null) {
-                    artifactService.deleteArtifactAfterDatasetUpdate(oldArtifact, newArtifact);
+                    artifactService.deleteArtifactAfterDatasetUpdate(oldArtifact);
                 }
             }
             storedDataset = repository.save(updatedDataset);

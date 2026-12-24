@@ -4,21 +4,107 @@ run-name: TCK compliance test
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: tck-compliance-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tckComplianceTest:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONNECTOR_IMAGE: ghcr.io/eng-ds-enabler/dsp-true-connector:tck-${{ github.sha }}
+      TCK_CONFIG_FILE: /tmp/tck-run-${{ github.run_id }}.properties
+
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
 
-      - name: Run docker container for DSPTRUEConnector as TCK profile
-        run: docker compose -f ./ci/tck/docker-compose.yml up -d
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
 
-      - name: Wait for container starting
-        run: sleep 30
+      - name: Build connector package for dispatched ref
+        run: mvn -B package -DskipTests --file pom.xml
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build connector Docker image for dispatched ref
+        run: docker build --no-cache -f ./connector/Dockerfile -t "$CONNECTOR_IMAGE" ./connector
+
+      - name: Run docker container for DSPTRUEConnector as TCK profile
+        run: docker compose -f ./ci/tck/docker-compose.yml up -d --no-build
+
+      - name: Wait for TCK S3 seed objects
+        run: test "$(docker wait s3-seed)" = "0" || { docker logs s3-seed; exit 1; }
+
+      - name: Wait for connector to be ready
+        run: |
+          echo "Waiting for dsp-tc-connector (port 8080)..."
+          for i in $(seq 1 36); do
+            if curl -sf http://localhost:8080/public/tenant -o /dev/null; then
+              echo "dsp-tc-connector ready after $((i * 5)) seconds"
+              break
+            fi
+            echo "Attempt $i/36 — waiting 5s..."
+            sleep 5
+          done
+          curl -sf http://localhost:8080/public/tenant >/dev/null || {
+            echo "dsp-tc-connector failed to become ready"
+            docker compose -f ./ci/tck/docker-compose.yml logs dsp-tc-connector
+            exit 1
+          }
 
       - name: Check if the container is up and running
         run: docker ps -a
+
+      - name: Mint TCK protocol token and render TCK config
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, hmac, json, os, re, time, uuid
+
+          props = open("ci/tck/connector_tck_resources/application-tck.properties", encoding="utf-8").read()
+          match = re.search(r"^application\.security\.jwt\.secret=\$\{[^:]+:([^}]+)\}", props, re.MULTILINE)
+          secret = os.environ.get("APPLICATION_SECURITY_JWT_SECRET") or (match.group(1).strip() if match else "")
+          if not secret:
+              raise SystemExit("Could not resolve application.security.jwt.secret")
+
+          def b64url(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+          now = int(time.time())
+          header = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+          payload = b64url(json.dumps({
+              "sub": "connector",
+              "realm_access": {"roles": ["CONNECTOR"]},
+              "iat": now,
+              "exp": now + 900,
+              "jti": str(uuid.uuid4()),
+          }, separators=(",", ":")).encode())
+          signing_input = f"{header}.{payload}".encode("ascii")
+          signature = b64url(hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest())
+          token = f"{header}.{payload}.{signature}"
+          print(f"::add-mask::{token}")
+
+          template = open("ci/tck/tck_resources/sample.tck.properties", encoding="utf-8").read()
+          if "<protocol-token>" not in template:
+              raise SystemExit("Expected <protocol-token> placeholder in sample.tck.properties")
+          out_path = os.environ["TCK_CONFIG_FILE"]
+          with open(out_path, "w", encoding="utf-8") as out:
+              out.write(template.replace("<protocol-token>", token, 1))
+          PY
 
       - name: Run docker container for TCK Runtime
         id: tck_runtime
@@ -38,21 +124,26 @@ jobs:
         id: check_results
         run: |
           echo "Checking TCK Runtime logs for test results..."
-          if grep -q "Failed tests: 0" tck_runtime.log; then
+          if grep -qE "Passed tests: [1-9][0-9]*" tck_runtime.log && grep -q "Failed tests: 0" tck_runtime.log; then
             echo "### ✅ TCK Compliance Tests Passed" >> $GITHUB_STEP_SUMMARY
-            echo "No failing tests found in runtime log." >> $GITHUB_STEP_SUMMARY
+            echo "All TCK tests passed with 0 failures." >> $GITHUB_STEP_SUMMARY
             echo "✅ TCK tests passed"
             exit 0
           else
             echo "### ❌ TCK Compliance Tests Failed" >> $GITHUB_STEP_SUMMARY
             echo "Failing tests detected or log was incomplete." >> $GITHUB_STEP_SUMMARY
+            echo "::group::dsp-tc-connector logs"
+            docker compose -f ./ci/tck/docker-compose.yml logs dsp-tc-connector || true
+            echo "::endgroup::"
             echo "❌ TCK tests failed"
             exit 1
           fi
 
       - name: Stop docker container TCK Runtime
         if: always()
-        run: docker compose -f ./ci/tck/docker-compose-tck.yml down -v
+        run: |
+          docker compose -f ./ci/tck/docker-compose-tck.yml down -v
+          rm -f "$TCK_CONFIG_FILE"
 
       - name: Stop docker container DSPTRUEConnector as TCK profile
         if: always()

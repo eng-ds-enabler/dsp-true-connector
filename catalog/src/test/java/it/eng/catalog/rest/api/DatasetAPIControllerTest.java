@@ -16,7 +16,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -63,10 +65,11 @@ public class DatasetAPIControllerTest {
     @DisplayName("Save dataset - success")
     public void saveDatasetSuccessfulTest() {
         String dataset = CatalogSerializer.serializePlain(CatalogMockObjectUtil.DATASET);
-        when(datasetService.saveDataset(any(), isNull(), anyString(), isNull())).thenReturn(CatalogMockObjectUtil.DATASET);
-        ResponseEntity<GenericApiResponse<JsonNode>> response = datasetAPIController.saveDataset(null, CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), null, dataset);
+        MockMultipartFile file = new MockMultipartFile("file", "Employees.txt", MediaType.TEXT_PLAIN_VALUE, "data".getBytes());
+        when(datasetService.saveDataset(any(), eq(file))).thenReturn(CatalogMockObjectUtil.DATASET);
+        ResponseEntity<GenericApiResponse<JsonNode>> response = datasetAPIController.saveDataset(file, dataset);
 
-        verify(datasetService).saveDataset(any(), isNull(), anyString(), isNull());
+        verify(datasetService).saveDataset(any(), eq(file));
         assertNotNull(response);
         assertTrue(response.getStatusCode().is2xxSuccessful());
         assertNotNull(response.getBody());
@@ -87,15 +90,14 @@ public class DatasetAPIControllerTest {
     @DisplayName("Update dataset - success")
     public void updateDatasetSuccessfulTest() {
         String dataset = CatalogSerializer.serializePlain(CatalogMockObjectUtil.DATASET_FOR_UPDATE);
-        when(datasetService.updateDataset(any(String.class), any(Dataset.class), isNull(), anyString(), isNull())).thenReturn(CatalogMockObjectUtil.DATASET_FOR_UPDATE);
+        MockMultipartFile file = new MockMultipartFile("file", "Employees.txt", MediaType.TEXT_PLAIN_VALUE, "data".getBytes());
+        when(datasetService.updateDataset(any(String.class), any(Dataset.class), eq(file))).thenReturn(CatalogMockObjectUtil.DATASET_FOR_UPDATE);
         ResponseEntity<GenericApiResponse<JsonNode>> response =
                 datasetAPIController.updateDataset(CatalogMockObjectUtil.DATASET_FOR_UPDATE.getId(),
-                        null,
-                        CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(),
-                        null,
+                        file,
                         dataset);
 
-        verify(datasetService).updateDataset(any(String.class), any(Dataset.class), isNull(), anyString(), isNull());
+        verify(datasetService).updateDataset(any(String.class), any(Dataset.class), eq(file));
         assertNotNull(response);
         assertTrue(response.getStatusCode().is2xxSuccessful());
         assertNotNull(response.getBody());

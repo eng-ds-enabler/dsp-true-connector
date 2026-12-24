@@ -3,6 +3,7 @@ package it.eng.connector.integration.internal;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import it.eng.catalog.model.Catalog;
+import it.eng.catalog.model.Dataset;
 import it.eng.catalog.repository.CatalogRepository;
 import it.eng.catalog.repository.DataServiceRepository;
 import it.eng.catalog.repository.DatasetRepository;
@@ -12,9 +13,9 @@ import it.eng.catalog.util.CatalogMockObjectUtil;
 import it.eng.connector.integration.BaseIntegrationTest;
 import it.eng.tools.auth.jwt.JwtService;
 import it.eng.tools.controller.ApiEndpoints;
-import it.eng.tools.model.ArtifactType;
 import it.eng.tools.repository.ArtifactRepository;
 import it.eng.tools.s3.service.S3BucketProvisionService;
+import it.eng.tools.s3.service.S3ClientService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -23,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Instant;
@@ -63,11 +63,13 @@ class InternalProtocolTokenSecurityIT extends BaseIntegrationTest {
     private ArtifactRepository artifactRepository;
     @Autowired
     private S3BucketProvisionService s3BucketProvisionService;
+    @Autowired
+    private S3ClientService s3ClientService;
     @Value("${application.security.jwt.secret}")
     private String jwtSecret;
 
     @BeforeEach
-    void storeCatalog() throws InterruptedException {
+    void storeCatalog() throws Exception {
         // The tenant bucket is created asynchronously on startup and a catalog request lists it.
         long deadline = System.currentTimeMillis() + BUCKET_WAIT_SECONDS * 1000L;
         while (!s3BucketProvisionService.bucketExists(getTenantBucketName())
@@ -76,11 +78,11 @@ class InternalProtocolTokenSecurityIT extends BaseIntegrationTest {
         }
         Catalog catalog = CatalogMockObjectUtil.createNewCatalog();
         catalog.injectTenantId(TENANT_ID);
-        // EXTERNAL artifacts are kept in the catalog response without a file in S3.
-        catalog.getDataset().forEach(dataset -> {
-            dataset.injectTenantId(TENANT_ID);
-            ReflectionTestUtils.setField(dataset.getArtifact(), "artifactType", ArtifactType.EXTERNAL);
-        });
+        catalog.getDataset().forEach(dataset -> dataset.injectTenantId(TENANT_ID));
+        // The catalog response only lists datasets whose file is in S3.
+        for (Dataset dataset : catalog.getDataset()) {
+            uploadS3Object(getTenantBucketName(), dataset.getId());
+        }
         catalogRepository.save(catalog);
         datasetRepository.saveAll(catalog.getDataset());
         dataServiceRepository.saveAll(catalog.getService());
@@ -95,6 +97,8 @@ class InternalProtocolTokenSecurityIT extends BaseIntegrationTest {
         dataServiceRepository.deleteAll();
         distributionRepository.deleteAll();
         artifactRepository.deleteAll();
+        s3ClientService.listFiles(getTenantBucketName())
+                .forEach(file -> s3ClientService.deleteFile(getTenantBucketName(), file));
     }
 
     @Test

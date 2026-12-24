@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.datatransfer.exceptions.DataTransferAPIException;
+import it.eng.datatransfer.exceptions.TransferPolicyDeniedException;
 import it.eng.datatransfer.exceptions.TransferProcessInvalidStateException;
 import it.eng.datatransfer.model.*;
 import it.eng.datatransfer.properties.DataTransferProperties;
@@ -15,7 +16,6 @@ import it.eng.tools.client.rest.OkHttpRestClient;
 import it.eng.tools.controller.ApiEndpoints;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.event.policyenforcement.ArtifactConsumedEvent;
-import it.eng.tools.model.Artifact;
 import it.eng.tools.model.IConstants;
 import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.s3.properties.S3Properties;
@@ -26,20 +26,20 @@ import it.eng.tools.serializer.ToolsSerializer;
 import it.eng.tools.service.AuditEventPublisher;
 import it.eng.tools.service.TenantBucketResolver;
 import it.eng.tools.service.TenantContextHolder;
+import it.eng.tools.usagecontrol.PolicyEnforcementOutcome;
+import it.eng.tools.usagecontrol.PolicyEnforcementResult;
 import it.eng.tools.usagecontrol.UsageControlProperties;
 import it.eng.tools.util.CredentialUtils;
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.ValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.tomcat.util.codec.binary.Base64;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -311,7 +311,9 @@ public class DataTransferAPIService {
 
         stateTransitionCheck(TransferState.STARTED, transferProcess);
 
-        //TODO consider to add policy check before generating presignURL
+        if (StringUtils.equals(IConstants.ROLE_PROVIDER, transferProcess.getRole())) {
+            enforceProviderPolicyOrTerminate(transferProcess);
+        }
 
         log.info("Sending TransferStartMessage to {}", transferProcess.getCallbackAddress());
         String address = null;
@@ -323,22 +325,15 @@ public class DataTransferAPIService {
         if (StringUtils.equals(IConstants.ROLE_PROVIDER, transferProcess.getRole())) {
             address = DataTransferCallback.getConsumerDataTransferStart(transferProcess.getCallbackAddress(), transferProcess.getConsumerPid());
             if (DataTransferFormat.HTTP_PULL.format().equals(transferProcess.getFormat())) {
-                Artifact artifact = artifactTransferService.findArtifact(transferProcess);
-                String artifactURL = switch (artifact.getArtifactType()) {
-                    case FILE ->
+                // Refuses the start with a 404 when the dataset has no artifact.
+                artifactTransferService.findArtifact(transferProcess);
+                String artifactURL;
+                try {
                     // Generate a presigned URL for S3 with 7 days duration, which will be used as the endpoint for the data transfer
-                    {
-                        try {
-                            yield s3ClientService.generateGetPresignedUrl(tenantBucketResolver.resolveBucketName(transferProcess.getTenantId()), transferProcess.getDatasetId(), Duration.ofDays(7L));
-                        } catch (Exception e) {
-                            throw new DataTransferAPIException("The requested artifact is currently not available. Please try again later.");
-                        }
-                    }
-                    case EXTERNAL -> {
-                        String transactionId = Base64.encodeBase64URLSafeString((transferProcess.getConsumerPid() + "|" + transferProcess.getProviderPid()).getBytes(StandardCharsets.UTF_8));
-                        yield DataTransferCallback.getValidCallback(dataTransferProperties.providerCallbackAddress()) + "/artifacts/" + transactionId;
-                    }
-                };
+                    artifactURL = s3ClientService.generateGetPresignedUrl(tenantBucketResolver.resolveBucketName(transferProcess.getTenantId()), transferProcess.getDatasetId(), Duration.ofDays(7L));
+                } catch (Exception e) {
+                    throw new DataTransferAPIException("The requested artifact is currently not available. Please try again later.");
+                }
 
                 EndpointProperty endpointProperty = EndpointProperty.Builder.newInstance()
                         .name("https://w3id.org/edc/v0.0.1/ns/endpoint")
@@ -647,8 +642,15 @@ public class DataTransferAPIService {
             throw new DataTransferAPIException("Download aborted, Transfer Process " + transferProcessId + " is already in progress");
         }
 
+        boolean isProvider = IConstants.ROLE_PROVIDER.equals(transferProcessDownloading.getRole());
         try {
-            policyCheck(transferProcessDownloading);
+            policyCheck(transferProcessDownloading, isProvider);
+        } catch (TransferPolicyDeniedException e) {
+            transferProcessRepository.save(transferProcessDownloading.withIsDownloadInProgress(false));
+            if (isProvider) {
+                terminateOnPolicyDenial(transferProcessDownloading.getId());
+            }
+            return CompletableFuture.failedFuture(e);
         } catch (DataTransferAPIException e) {
             transferProcessRepository.save(transferProcessDownloading.withIsDownloadInProgress(false));
             return CompletableFuture.failedFuture(e);
@@ -750,7 +752,7 @@ public class DataTransferAPIService {
             throw new DataTransferAPIException("Transfer process data has not been downloaded yet");
         }
 
-        policyCheck(transferProcess);
+        policyCheck(transferProcess, false);
 
         // Check if file exists in S3
         if (!s3ClientService.fileExists(bucketName, transferProcessId)) {
@@ -852,28 +854,37 @@ public class DataTransferAPIService {
         }
     }
 
-    private void policyCheck(TransferProcess transferProcess) {
-        if (usageControlProperties.usageControlEnabled()) {
-            String agreementId = transferProcess.getAgreementId();
-            String response = okHttpRestClient.sendInternalRequest(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce",
-                    HttpMethod.POST,
-                    null);
-            if (StringUtils.isBlank(response)) {
-                log.error("Policy check error");
-                throw new DataTransferAPIException("Policy check error");
-            }
-            TypeReference<GenericApiResponse<String>> typeRef = new TypeReference<GenericApiResponse<String>>() {
-            };
-            GenericApiResponse<String> internalResponse = ToolsSerializer.deserializePlain(response, typeRef);
-            if (internalResponse == null) {
-                log.error("Policy check response could not be deserialized");
-                throw new DataTransferAPIException("Policy check returned an invalid response");
-            }
-            if (!internalResponse.isSuccess()) {
-                log.error("Download aborted, Policy is not valid anymore");
-                throw new DataTransferAPIException("Download aborted, Policy is not valid anymore");
-            }
-        } else {
+    private void enforceProviderPolicyOrTerminate(TransferProcess transferProcess) {
+        try {
+            policyCheck(transferProcess, true);
+        } catch (TransferPolicyDeniedException e) {
+            terminateOnPolicyDenial(transferProcess.getId());
+            throw e;
+        }
+    }
+
+    private void terminateOnPolicyDenial(String transferProcessId) {
+        try {
+            terminateTransfer(transferProcessId);
+        } catch (Exception e) {
+            log.error("Failed to send TransferTerminationMessage to peer after policy denial for TransferProcess {}. Forcing local TERMINATED state: {}",
+                    transferProcessId, e.getMessage());
+            transferProcessRepository.findById(transferProcessId).ifPresent(tp -> {
+                TransferProcess terminated = tp.copyWithNewTransferState(TransferState.TERMINATED);
+                transferProcessRepository.save(terminated);
+                publisher.publishEvent(AuditEventType.PROTOCOL_TRANSFER_TERMINATED,
+                        "Transfer process forcibly terminated after policy denial",
+                        auditMap("transferProcess", terminated,
+                                "role", IConstants.ROLE_API,
+                                "consumerPid", terminated.getConsumerPid(),
+                                "providerPid", terminated.getProviderPid(),
+                                "reason", "Policy evaluation denied"));
+            });
+        }
+    }
+
+    private void policyCheck(TransferProcess transferProcess, boolean skipCount) {
+        if (!usageControlProperties.usageControlEnabled()) {
             log.warn("!!!!! UsageControl DISABLED - will not check if policy is present or valid !!!!!");
             publisher.publishEvent(AuditEventType.PROTOCOL_NEGOTIATION_POLICY_EVALUATION_DISABLED,
                     "UsageControl is disabled, policy evaluation skipped",
@@ -882,6 +893,37 @@ public class DataTransferAPIService {
                             "consumerPid", transferProcess.getConsumerPid(),
                             "providerPid", transferProcess.getProviderPid(),
                             "role", IConstants.ROLE_API));
+            return;
         }
+
+        String agreementId = transferProcess.getAgreementId();
+        String path = ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce"
+                + (skipCount ? "?skipCount=true" : "");
+        String response = okHttpRestClient.sendInternalRequest(path, HttpMethod.POST, null);
+        if (StringUtils.isBlank(response)) {
+            log.error("Policy evaluation service error: empty response for agreement {}", agreementId);
+            throw new DataTransferAPIException("Policy evaluation service error");
+        }
+        TypeReference<GenericApiResponse<PolicyEnforcementResult>> typeRef = new TypeReference<>() {
+        };
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = ToolsSerializer.deserializePlain(response, typeRef);
+        if (internalResponse == null || internalResponse.getData() == null || internalResponse.getData().outcome() == null) {
+            log.error("Policy evaluation service returned an invalid response for agreement {}", agreementId);
+            throw new DataTransferAPIException("Policy evaluation service returned an invalid response");
+        }
+        PolicyEnforcementResult result = internalResponse.getData();
+        if (internalResponse.isSuccess() && PolicyEnforcementOutcome.ALLOW.equals(result.outcome())) {
+            return;
+        }
+        if (!internalResponse.isSuccess() && PolicyEnforcementOutcome.DENY.equals(result.outcome())) {
+            String message = StringUtils.isNotBlank(result.message())
+                    ? result.message()
+                    : "Policy denied transfer for agreement " + agreementId;
+            log.warn("Policy explicitly denied transfer for agreement {}: {}", agreementId, message);
+            throw new TransferPolicyDeniedException(message);
+        }
+        log.error("Policy evaluation service returned inconsistent response (success={}, outcome={}) for agreement {}",
+                internalResponse.isSuccess(), result.outcome(), agreementId);
+        throw new DataTransferAPIException("Policy evaluation service returned an inconsistent response");
     }
 }

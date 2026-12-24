@@ -17,11 +17,11 @@ DSP TRUEConnector is licensed under the Apache 2.0 License - see the [LICENSE fi
  - Languages/Frameworks: Java 21, Maven 3.9.4 (compatible with java 21), SpringBoot 3.1.2 (Spring framework 6)
  - Database: MongoDB 7.0.12
  - Optional: Keycloak 26.x (see doc/keycloak.md)
- - Libraries: lombok, fasterxml.jackson, okhttp3, com.auth0:java-jwt, org.apache.commons:commons-lang3, org.apache.sshd:sshd-core, org.apache.sshd:sshd-sftp
+ - Libraries: lombok, fasterxml.jackson, okhttp3, com.auth0:java-jwt, org.apache.commons:commons-lang3
   - Testing: Junit, Mockito; integration tests - MockMvc, Test Containers, Docker
   - Debugging tools: IDE debug
   - FE Technologies: Angular 19
-  - Other technologies/Protocols used: Dataspace Protocol, HTTPS, sftp, DCAT-AP
+  - Other technologies/Protocols used: Dataspace Protocol, HTTPS, S3, DCAT-AP
     - Useful Tools: Postman, Robo 3T (or any other MongoDB visualization tool)
   - [Repository source code and versioning](https://github.com/eng-ds-enabler/dsp-true-connector)
   - [Task Management and Monitoring](https://github.com/users/Engineering-Research-and-Development/projects/2)
@@ -57,7 +57,7 @@ Project is structured as multi-module maven project:
 ## Documentation
 
 ### Getting Started
-- **[Keycloak Integration Complete Summary](KEYCLOAK_INTEGRATION_COMPLETE_SUMMARY.md)** - ⭐ **NEW** Comprehensive Keycloak integration overview
+- **[Keycloak Authentication Internals](doc/keycloak-authentication-internals.md)** - Code-level Keycloak JWT validation and filter chain guide
 - [Development Procedure](doc/development_procedure.md) - Setup and coding guidelines
 - [Dashboard Metrics API](doc/dashboard-metrics.md) - Admin dashboard metrics endpoints and query contract
 - [Keycloak Setup Guide](doc/keycloak.md) - OAuth2/OIDC authentication setup

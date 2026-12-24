@@ -6,7 +6,6 @@ import com.google.common.net.HttpHeaders;
 import it.eng.tools.auth.M2mTokenUnavailableException;
 import it.eng.tools.auth.internal.InternalCallClaims;
 import it.eng.tools.auth.internal.InternalCallTokenIssuer;
-import it.eng.tools.model.ExternalData;
 import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.service.TenantContextHolder;
 import it.eng.tools.util.CredentialUtils;
@@ -22,9 +21,7 @@ import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -42,7 +39,6 @@ public class OkHttpRestClientTest {
 
     private static final String BASIC_AUTH = "basicAuth";
     private static final String TARGET_ADDRESS = "http://test.endpoint/123";
-    private static final String ATTACHMENT_FILENAME = "attachment;filename=";
 
     @Mock
     private OkHttpClient okHttpClient;
@@ -226,99 +222,6 @@ public class OkHttpRestClientTest {
         when(call.execute()).thenThrow(new IOException("Network error"));
 
         GenericApiResponse<String> apiResponse = okHttpRestClient.sendGETRequest(TARGET_ADDRESS, BASIC_AUTH);
-
-        assertNotNull(apiResponse);
-        assertFalse(apiResponse.isSuccess());
-        assertEquals("Network error", apiResponse.getMessage());
-    }
-
-    @Test
-    @DisplayName("Download data - success")
-    public void downloadData_success() throws IOException {
-        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
-        when(call.execute()).thenReturn(response);
-
-        byte[] bodyBytes = "This is answer from test".getBytes();
-        InputStream stream = new ByteArrayInputStream(bodyBytes);
-        when(response.code()).thenReturn(200);
-        when(response.body()).thenReturn(responseBody);
-//        when(responseBody.byteStream()).thenReturn(stream);
-        when(response.body().contentType()).thenReturn(MediaType.get("text/plain"));
-        when(response.body().bytes()).thenReturn(bodyBytes);
-        when(response.isSuccessful()).thenReturn(true);
-
-        GenericApiResponse<ExternalData> apiResponse = okHttpRestClient.downloadData(TARGET_ADDRESS, BASIC_AUTH);
-
-        assertNotNull(apiResponse);
-        assertTrue(apiResponse.isSuccess());
-        assertEquals(new String(bodyBytes), new String(apiResponse.getData().getData()));
-        assertEquals(MediaType.get("text/plain"), apiResponse.getData().getContentType());
-    }
-
-    @Test
-    @DisplayName("Download data - error")
-    public void downloadData_error() throws IOException {
-        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
-        when(call.execute()).thenReturn(response);
-
-        when(response.code()).thenReturn(400);
-        when(response.isSuccessful()).thenReturn(false);
-
-        GenericApiResponse<ExternalData> apiResponse = okHttpRestClient.downloadData(TARGET_ADDRESS, BASIC_AUTH);
-
-        assertNotNull(apiResponse);
-        assertFalse(apiResponse.isSuccess());
-    }
-
-    @Test
-    @DisplayName("Download data - null response body")
-    public void downloadData_nullResponseBody() throws IOException {
-        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
-        when(call.execute()).thenReturn(response);
-
-        when(response.code()).thenReturn(200);
-        when(response.body()).thenReturn(null);
-        when(response.isSuccessful()).thenReturn(true);
-
-        GenericApiResponse<ExternalData> apiResponse = okHttpRestClient.downloadData(TARGET_ADDRESS, BASIC_AUTH);
-
-        assertNotNull(apiResponse);
-        assertTrue(apiResponse.isSuccess());
-        assertNull(apiResponse.getData().getData());
-    }
-
-    @Test
-    @DisplayName("Download data - null content disposition")
-    public void downloadData_nullContentDisposition() throws IOException {
-        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
-        when(call.execute()).thenReturn(response);
-
-        byte[] bodyBytes = "This is answer from test".getBytes();
-        InputStream stream = new ByteArrayInputStream(bodyBytes);
-        when(response.code()).thenReturn(200);
-        when(response.body()).thenReturn(responseBody);
-//        when(responseBody.byteStream()).thenReturn(stream);
-        when(response.body().bytes()).thenReturn(bodyBytes);
-        when(response.body().contentType()).thenReturn(MediaType.get("text/plain"));
-        when(response.isSuccessful()).thenReturn(true);
-        when(response.header(HttpHeaders.CONTENT_DISPOSITION)).thenReturn(null);
-
-        GenericApiResponse<ExternalData> apiResponse = okHttpRestClient.downloadData(TARGET_ADDRESS, BASIC_AUTH);
-
-        assertNotNull(apiResponse);
-        assertTrue(apiResponse.isSuccess());
-        assertEquals(ATTACHMENT_FILENAME + TARGET_ADDRESS.substring(TARGET_ADDRESS.lastIndexOf("/") + 1), apiResponse.getData().getContentDisposition());
-        assertEquals(new String(bodyBytes), new String(apiResponse.getData().getData()));
-        assertEquals(MediaType.get("text/plain"), apiResponse.getData().getContentType());
-    }
-
-    @Test
-    @DisplayName("Download data - IOException")
-    public void downloadData_IOException() throws IOException {
-        when(okHttpClient.newCall(any(Request.class))).thenReturn(call);
-        when(call.execute()).thenThrow(new IOException("Network error"));
-
-        GenericApiResponse<ExternalData> apiResponse = okHttpRestClient.downloadData(TARGET_ADDRESS, BASIC_AUTH);
 
         assertNotNull(apiResponse);
         assertFalse(apiResponse.isSuccess());

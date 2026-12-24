@@ -6,7 +6,7 @@ services:
       - "8083:8083"
     volumes:
       - type: bind
-        source: ./tck_resources/sample.tck.properties
+        source: ${TCK_CONFIG_FILE:-./tck_resources/sample.tck.properties}
         target: /etc/tck/config.properties
     networks:
       - dsp-tc-net

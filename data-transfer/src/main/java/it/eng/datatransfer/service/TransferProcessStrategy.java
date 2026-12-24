@@ -19,8 +19,6 @@ public interface TransferProcessStrategy {
 
     TransferProcess suspendDataTransfer(TransferSuspensionMessage transferSuspensionMessage, String consumerPid, String providerPid);
 
-    boolean isDataTransferStarted(String consumerPid, String providerPid);
-
     TransferProcess requestTransfer(TCKRequest tckRequest);
 }
 

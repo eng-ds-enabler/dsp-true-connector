@@ -2,7 +2,6 @@ package it.eng.datatransfer.service;
 
 import it.eng.datatransfer.model.TCKRequest;
 import it.eng.datatransfer.model.TransferProcess;
-import it.eng.datatransfer.model.TransferState;
 import it.eng.datatransfer.properties.DataTransferProperties;
 import it.eng.datatransfer.repository.TransferProcessRepository;
 import it.eng.datatransfer.repository.TransferRequestMessageRepository;
@@ -27,18 +26,6 @@ public class DataTransferService extends AbstractDataTransferService {
                                TemporaryBucketUserService temporaryBucketUserService,
                                FieldEncryptionService fieldEncryptionService) {
         super(transferProcessRepository, publisher, okHttpRestClient, transferRequestMessageRepository, transferProperties, temporaryBucketUserService, fieldEncryptionService);
-    }
-
-    /**
-     * If TransferProcess for given consumerPid and providerPid exists and state is STARTED.<br>
-     * Note: those 2 Pid's are not to be mixed with Contract Negotiation ones. They are unique
-     *
-     * @param consumerPid consumerPid to search by
-     * @param providerPid providerPid to search by
-     * @return true if there is transferProcess with state STARTED for consumerPid and providerPid
-     */
-    public boolean isDataTransferStarted(String consumerPid, String providerPid) {
-        return findByConsumerPidAndProviderPid(consumerPid, providerPid).getState().equals(TransferState.STARTED);
     }
 
     @Override

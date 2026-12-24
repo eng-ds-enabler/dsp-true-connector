@@ -67,7 +67,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
     private final List<String> createdCatalogIds = new ArrayList<>();
 
     private record CatalogGraph(Catalog catalog, Dataset dataset, DataService dataService,
-                                Distribution distribution, Artifact artifact) {
+                                Distribution distribution, Artifact artifact, String bucketName) {
 
         /** Ids of every document of the graph; none may appear in a response to the other tenant. */
         String[] idsAsArray() {
@@ -77,7 +77,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
     }
 
     @BeforeEach
-    void seedTwoTenants() {
+    void seedTwoTenants() throws Exception {
         createdDistributionIds.clear();
         createdCatalogIds.clear();
         graphA = seedGraph(TENANT_A);
@@ -92,6 +92,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
             distributionRepository.deleteById(graph.distribution().getId());
             dataServiceRepository.deleteById(graph.dataService().getId());
             artifactRepository.deleteById(graph.artifact().getId());
+            deleteS3Object(graph.bucketName(), graph.dataset().getId());
         }
         createdDistributionIds.forEach(distributionRepository::deleteById);
         createdCatalogIds.forEach(catalogRepository::deleteById);
@@ -248,7 +249,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
         for (String path : List.of(other, other + "/formats", other + "/artifact")) {
             MvcResult result = mockMvc.perform(get(path).with(adminOf(TENANT_A)))
                     .andExpect(status().isNotFound()).andReturn();
-            assertBodyDoesNotContain(result, graphB.artifact().getValue(), graphB.distribution().getId());
+            assertBodyDoesNotContain(result, graphB.artifact().getId(), graphB.distribution().getId());
         }
     }
 
@@ -532,11 +533,16 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
 
     // ---------------------------------------------------------------- seed
 
-    private CatalogGraph seedGraph(String tenantId) {
+    // The dataset's artifact is a FILE whose S3 object exists, so the catalog lookup lists the dataset.
+    private CatalogGraph seedGraph(String tenantId) throws Exception {
         String suffix = tenantId + "-" + UUID.randomUUID();
+        String datasetId = "urn:uuid:" + UUID.randomUUID();
+        String bucketName = tenantRepository.findById(tenantId).orElseThrow().getBucketName();
+        uploadS3Object(bucketName, datasetId);
         Artifact artifact = artifactRepository.save(Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
-                .value("https://" + suffix + ".example.com/data")
+                .artifactType(ArtifactType.FILE)
+                .filename("data.txt")
+                .value(datasetId)
                 .build());
         DataService dataService = dataServiceRepository.save(DataService.Builder.newInstance()
                 .title("Data service " + suffix)
@@ -551,6 +557,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
                 .tenantId(tenantId)
                 .build());
         Dataset dataset = datasetRepository.save(Dataset.Builder.newInstance()
+                .id(datasetId)
                 .title("Dataset " + suffix)
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
                 .distribution(new HashSet<>(Set.of(distribution)))
@@ -565,7 +572,7 @@ public class CatalogApiTenantIsolationIT extends AbstractTenantIsolationIT {
                 .distribution(new HashSet<>(Set.of(distribution)))
                 .tenantId(tenantId)
                 .build());
-        return new CatalogGraph(catalog, dataset, dataService, distribution, artifact);
+        return new CatalogGraph(catalog, dataset, dataService, distribution, artifact, bucketName);
     }
 
 }

@@ -1,11 +1,14 @@
 package it.eng.datatransfer.service;
 
+import it.eng.datatransfer.exceptions.TransferPolicyDeniedException;
 import it.eng.datatransfer.model.TransferProcess;
+import it.eng.datatransfer.model.TransferState;
 import it.eng.datatransfer.properties.DataTransferProperties;
 import it.eng.datatransfer.repository.TransferProcessRepository;
 import it.eng.datatransfer.service.api.DataTransferAPIService;
 import it.eng.datatransfer.util.DataTransferMockObjectUtil;
 import it.eng.tools.event.AuditEventType;
+import it.eng.tools.model.IConstants;
 import it.eng.tools.service.AuditEventPublisher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -322,6 +325,70 @@ public class AutomaticDataTransferServiceTest {
         Map<String, Object> details = detailsCaptor.getValue();
         assertTrue(details.containsKey("transferProcess"));
         assertEquals("Automatic retry exhaustion", details.get("reason"));
+    }
+
+    @Test
+    @DisplayName("processStart: explicit policy denial does not retry or chain download")
+    void processStart_policyDenied_doesNotRetry() {
+        setUp();
+        String id = "tp_denied_start";
+        var tp = DataTransferMockObjectUtil.TRANSFER_PROCESS_REQUESTED_PROVIDER;
+        when(transferProcessRepository.findById(id)).thenReturn(Optional.of(tp));
+        when(transferProperties.getMaxRetryAttempts()).thenReturn(3);
+        when(apiService.startTransfer(id)).thenThrow(new TransferPolicyDeniedException("Policy denied"));
+
+        service.processStart(id);
+
+        verify(apiService, times(1)).startTransfer(id);
+        verify(apiService, never()).downloadData(anyString());
+        verify(apiService, never()).terminateTransfer(anyString());
+        verify(transferProcessRepository, never()).save(any());
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("processDownload: explicit policy denial does not retry or terminate again")
+    void processDownload_policyDenied_doesNotRetry() {
+        setUp();
+        String id = "tp_denied_push";
+        var tp = DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED;
+        when(transferProcessRepository.findById(id)).thenReturn(Optional.of(tp));
+        when(transferProperties.getMaxRetryAttempts()).thenReturn(3);
+        when(apiService.downloadData(id)).thenReturn(CompletableFuture.failedFuture(new TransferPolicyDeniedException("Policy denied")));
+
+        service.processDownload(id);
+
+        verify(apiService, times(1)).downloadData(id);
+        verify(apiService, never()).terminateTransfer(anyString());
+        verify(transferProcessRepository, never()).save(any());
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("processDownload (consumer): policy denial preserves existing retry behavior")
+    void processDownload_consumer_policyDenied_preservesRetryBehavior() {
+        setUp();
+        String id = "tp_consumer_denied";
+        var tp = TransferProcess.Builder.newInstance()
+                .id(id)
+                .consumerPid(DataTransferMockObjectUtil.CONSUMER_PID)
+                .providerPid(DataTransferMockObjectUtil.PROVIDER_PID)
+                .agreementId(DataTransferMockObjectUtil.AGREEMENT_ID)
+                .callbackAddress(DataTransferMockObjectUtil.CALLBACK_ADDRESS)
+                .role(IConstants.ROLE_CONSUMER)
+                .state(TransferState.STARTED)
+                .build();
+        when(transferProcessRepository.findById(id)).thenReturn(Optional.of(tp));
+        when(transferProperties.getMaxRetryAttempts()).thenReturn(3);
+        when(transferProperties.getRetryDelayMs()).thenReturn(1000L);
+        when(apiService.downloadData(id)).thenReturn(CompletableFuture.failedFuture(new TransferPolicyDeniedException("Policy denied")));
+        when(transferProcessRepository.save(any())).thenReturn(tp);
+
+        service.processDownload(id);
+
+        verify(apiService, times(1)).downloadData(id);
+        verify(transferProcessRepository, times(1)).save(argThat(t -> t.getRetryCount() == 1));
+        verify(taskScheduler, times(1)).schedule(any(Runnable.class), any(Instant.class));
     }
 
 }
