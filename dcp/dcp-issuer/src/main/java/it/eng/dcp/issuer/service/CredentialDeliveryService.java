@@ -3,7 +3,6 @@ package it.eng.dcp.issuer.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
-import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
@@ -22,6 +21,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 
 /**
@@ -36,23 +36,23 @@ public class CredentialDeliveryService {
 
     private final CredentialRequestRepository requestRepository;
     private final SelfIssuedIdTokenService tokenService;
+    private final IssuerIdentity issuerIdentity;
     private final ObjectMapper mapper = new ObjectMapper();
     private final SimpleOkHttpRestClient httpClient;
-    private final DidDocumentConfig config;
     private final DidResolverService didResolverService;
     private final DcpAuditEventPublisher auditPublisher;
 
     @Autowired
     public CredentialDeliveryService(CredentialRequestRepository requestRepository,
                                      @Qualifier("selfIssuedIdTokenService") SelfIssuedIdTokenService tokenService,
+                                     IssuerIdentity issuerIdentity,
                                      SimpleOkHttpRestClient httpClient,
-                                     DidDocumentConfig config,
                                      DidResolverService didResolverService,
                                      DcpAuditEventPublisher auditPublisher) {
         this.requestRepository = requestRepository;
         this.tokenService = tokenService;
+        this.issuerIdentity = issuerIdentity;
         this.httpClient = httpClient;
-        this.config = config;
         this.didResolverService = didResolverService;
         this.auditPublisher = auditPublisher;
     }
@@ -69,8 +69,14 @@ public class CredentialDeliveryService {
             log.error("issuerPid is required");
             return false;
         }
+        if (credentials == null || credentials.isEmpty()) {
+            // An ISSUED message must carry the issued credentials; a request that yields none is a rejection
+            log.error("No credentials to deliver for request {}", issuerPid);
+            return false;
+        }
 
-        CredentialRequest request = requestRepository.findByIssuerPid(issuerPid)
+        CredentialRequest request = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), issuerPid)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + issuerPid));
 
         if (request.getStatus() == CredentialStatus.ISSUED) {
@@ -106,7 +112,7 @@ public class CredentialDeliveryService {
                     .credentials(credentials)
                     .build();
 
-            String token = tokenService.createAndSignToken(holderDid, null, config);
+            String token = tokenService.createAndSignToken(holderDid, request.getClientAccessToken(), issuerIdentity.participant());
             String messageJson = mapper.writeValueAsString(message);
 
             Request httpRequest = new Request.Builder()
@@ -124,6 +130,7 @@ public class CredentialDeliveryService {
                 // Update the existing request by preserving its id
                 request = CredentialRequest.Builder.newInstance()
                         .id(request.getId())
+                        .participantContextId(request.getParticipantContextId())
                         .issuerPid(request.getIssuerPid())
                         .holderPid(request.getHolderPid())
                         .holderDid(request.getHolderDid())
@@ -131,12 +138,13 @@ public class CredentialDeliveryService {
                         .status(CredentialStatus.ISSUED)
                         .createdAt(request.getCreatedAt())
                         .build();
-                requestRepository.save(request);
+                requestRepository.saveForParticipant(request.getParticipantContextId(), request);
 
                     List<String> credentialTypes = credentials.stream()
                             .map(CredentialMessage.CredentialContainer::getCredentialType)
                             .toList();
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DELIVERED,
                             "Credentials delivered to holder: " + holderDid,
                             ISSUER_SOURCE,
@@ -149,6 +157,7 @@ public class CredentialDeliveryService {
                 } else {
                     log.error("Failed to deliver credentials to holder {}.", holderDid);
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED,
                             "Credential delivery failed for holder: " + holderDid,
                             ISSUER_SOURCE,
@@ -162,12 +171,14 @@ public class CredentialDeliveryService {
         } catch (Exception e) {
             log.error("Failed to deliver credentials to holder {}: {}", holderDid, e.getMessage(), e);
             auditPublisher.publishEvent(
+                    request.getParticipantContextId(),
                     DcpAuditEventType.CREDENTIAL_DELIVERY_FAILED,
                     "Credential delivery failed with exception for holder: " + holderDid,
                     ISSUER_SOURCE,
                     holderDid, null, null,
                     issuerPid,
-                    Map.of("issuerPid", issuerPid, "holderDid", holderDid, "reason", e.getMessage()));
+                    Map.of("issuerPid", issuerPid, "holderDid", holderDid,
+                            "reason", Objects.toString(e.getMessage(), e.getClass().getSimpleName())));
             return false;
         }
     }
@@ -185,7 +196,8 @@ public class CredentialDeliveryService {
             return false;
         }
 
-        CredentialRequest request = requestRepository.findByIssuerPid(issuerPid)
+        CredentialRequest request = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), issuerPid)
                 .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + issuerPid));
 
         if (request.getStatus() == CredentialStatus.ISSUED) {
@@ -209,14 +221,13 @@ public class CredentialDeliveryService {
 
             CredentialMessage message = CredentialMessage.Builder.newInstance()
                     .issuerPid(issuerPid)
-                    .holderPid(holderDid)
+                    .holderPid(request.getHolderPid())
                     .requestId(issuerPid)
                     .status("REJECTED")
                     .rejectionReason(rejectionReason)
-                    .credentials(List.of(CredentialMessage.CredentialContainer.Builder.newInstance().credentialType("No type").format("JWT").build()))
                     .build();
 
-            String token = tokenService.createAndSignToken(holderDid, null, config);
+            String token = tokenService.createAndSignToken(holderDid, request.getClientAccessToken(), issuerIdentity.participant());
             String messageJson = mapper.writeValueAsString(message);
 
             Request httpRequest = new Request.Builder()
@@ -234,6 +245,7 @@ public class CredentialDeliveryService {
                     // Update the existing request by preserving its MongoDB id
                     request = CredentialRequest.Builder.newInstance()
                             .id(request.getId())
+                            .participantContextId(request.getParticipantContextId())
                             .issuerPid(request.getIssuerPid())
                             .holderPid(request.getHolderPid())
                             .holderDid(request.getHolderDid())
@@ -242,15 +254,17 @@ public class CredentialDeliveryService {
                             .rejectionReason(rejectionReason)
                             .createdAt(request.getCreatedAt())
                             .build();
-                    requestRepository.save(request);
+                    requestRepository.saveForParticipant(request.getParticipantContextId(), request);
 
                     auditPublisher.publishEvent(
+                            request.getParticipantContextId(),
                             DcpAuditEventType.CREDENTIAL_DENIED,
                             "Credential request rejected, notification sent to holder: " + holderDid,
                             ISSUER_SOURCE,
                             holderDid, null, null,
                             issuerPid,
-                            Map.of("issuerPid", issuerPid, "holderDid", holderDid, "rejectionReason", rejectionReason));
+                            Map.of("issuerPid", issuerPid, "holderDid", holderDid,
+                                    "rejectionReason", Objects.requireNonNullElse(rejectionReason, "")));
                     return true;
                 } else {
                     log.error("Failed to send rejection notification to holder {}", holderDid);

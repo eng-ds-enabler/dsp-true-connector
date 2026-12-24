@@ -1,0 +1,168 @@
+package it.eng.dcp.issuer.rest.api;
+
+import it.eng.dcp.common.response.DcpErrorResponse;
+import it.eng.dcp.issuer.rest.DcpIssuerExceptionHandler;
+import it.eng.dcp.issuer.service.IssuerService;
+import it.eng.dcp.issuer.service.api.IssuerAPIService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ExtendWith(MockitoExtension.class)
+class IssuerAPIControllerTest {
+
+    @Mock
+    private IssuerAPIService issuerAPIService;
+
+    @InjectMocks
+    private IssuerAPIController controller;
+
+    @Test
+    @DisplayName("Approval success is serialized as JSON")
+    void approveRequest_success_returnsJson() throws Exception {
+        when(issuerAPIService.approveAndDeliverCredentials(eq("request-1"), isNull(), isNull(), isNull()))
+                .thenReturn(new IssuerService.ApprovalResult(true, 1, List.of("MembershipCredential")));
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new DcpIssuerExceptionHandler())
+                .build();
+
+        mockMvc.perform(post("/api/issuer/requests/request-1/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value("ISSUED"));
+    }
+
+    @Test
+    @DisplayName("Approval success is a JSON object")
+    void approveRequest_success_returnsJsonStatus() {
+        when(issuerAPIService.approveAndDeliverCredentials(eq("request-1"), isNull(), isNull(), isNull()))
+                .thenReturn(new IssuerService.ApprovalResult(true, 1, List.of("MembershipCredential")));
+
+        ResponseEntity<?> response = controller.approveRequest("request-1", null);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(Map.of("status", "ISSUED"), response.getBody());
+    }
+
+    @Test
+    @DisplayName("Approval failure does not expose exception details")
+    void approveRequest_failure_returnsGenericError() {
+        when(issuerAPIService.approveAndDeliverCredentials(eq("request-1"), isNull(), isNull(), isNull()))
+                .thenThrow(new IllegalStateException("private database detail"));
+
+        ResponseEntity<?> response = controller.approveRequest("request-1", null);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertEquals(DcpErrorResponse.from(HttpStatus.INTERNAL_SERVER_ERROR), response.getBody());
+    }
+
+    @Test
+    @DisplayName("An unknown approval request returns generic not-found")
+    void approveRequest_unknownRequest_returnsGenericError() {
+        when(issuerAPIService.approveAndDeliverCredentials(eq("unknown"), isNull(), isNull(), isNull()))
+                .thenThrow(new NoSuchElementException("private request detail"));
+
+        ResponseEntity<?> response = controller.approveRequest("unknown", null);
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_FOUND), response.getBody());
+    }
+
+    @Test
+    @DisplayName("Rejection success is a JSON object")
+    void rejectRequest_success_returnsJsonStatus() {
+        when(issuerAPIService.rejectCredentialRequest("request-1", "invalid")).thenReturn(true);
+
+        ResponseEntity<?> response = controller.rejectRequest("request-1", Map.of("reason", "invalid"));
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(Map.of("status", "REJECTED"), response.getBody());
+    }
+
+    @Test
+    @DisplayName("Rejection with a missing reason returns a generic bad-request error")
+    void rejectRequest_missingReason_returnsGenericError() {
+        ResponseEntity<?> response = controller.rejectRequest("request-1", null);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), response.getBody());
+    }
+
+    @Test
+    @DisplayName("An unknown rejection request returns generic not-found")
+    void rejectRequest_unknownRequest_returnsGenericError() {
+        when(issuerAPIService.rejectCredentialRequest("unknown", "invalid"))
+                .thenThrow(new NoSuchElementException("private request detail"));
+
+        ResponseEntity<?> response = controller.rejectRequest("unknown", Map.of("reason", "invalid"));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_FOUND), response.getBody());
+    }
+
+    @Test
+    @DisplayName("Revocation success reports whether the entry changed")
+    void revokeStatusEntry_success_returnsJsonStatus() {
+        when(issuerAPIService.revokeStatusEntry("list-1", 1)).thenReturn(true);
+        when(issuerAPIService.revokeStatusEntry("list-1", 2)).thenReturn(false);
+
+        ResponseEntity<?> revokedResponse = controller.revokeStatusEntry("list-1", 1);
+        ResponseEntity<?> alreadyRevokedResponse = controller.revokeStatusEntry("list-1", 2);
+
+        assertEquals(Map.of("status", "REVOKED"), revokedResponse.getBody());
+        assertEquals(Map.of("status", "ALREADY_REVOKED"), alreadyRevokedResponse.getBody());
+    }
+
+    @Test
+    @DisplayName("Revocation errors use generic JSON responses")
+    void revokeStatusEntry_failure_returnsGenericError() {
+        when(issuerAPIService.revokeStatusEntry("unknown", 1))
+                .thenThrow(new NoSuchElementException("private list detail"));
+        when(issuerAPIService.revokeStatusEntry("list-1", -1))
+                .thenThrow(new IllegalArgumentException("private index detail"));
+
+        ResponseEntity<?> notFoundResponse = controller.revokeStatusEntry("unknown", 1);
+        ResponseEntity<?> badRequestResponse = controller.revokeStatusEntry("list-1", -1);
+
+        assertEquals(DcpErrorResponse.from(HttpStatus.NOT_FOUND), notFoundResponse.getBody());
+        assertEquals(DcpErrorResponse.from(HttpStatus.BAD_REQUEST), badRequestResponse.getBody());
+    }
+
+    @Test
+    @DisplayName("Malformed admin API JSON uses the generic error shape")
+    void approveRequest_malformedJson_returnsGenericError() throws Exception {
+        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new DcpIssuerExceptionHandler())
+                .build();
+
+        mockMvc.perform(post("/api/issuer/requests/request-1/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("bad_request"))
+                .andExpect(jsonPath("$.message").value("Bad Request"));
+    }
+}

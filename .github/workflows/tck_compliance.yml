@@ -7,9 +7,20 @@ on:
 jobs:
   tckComplianceTest:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+
     steps:
       - name: Git Checkout
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run docker container for DSPTRUEConnector as TCK profile
         run: docker compose -f ./ci/tck/docker-compose.yml up -d

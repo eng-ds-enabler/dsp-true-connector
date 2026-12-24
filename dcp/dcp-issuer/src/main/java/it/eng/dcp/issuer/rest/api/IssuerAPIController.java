@@ -1,14 +1,17 @@
 package it.eng.dcp.issuer.rest.api;
 
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.api.IssuerAPIService;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping(path = "/api/issuer", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -50,13 +53,16 @@ public class IssuerAPIController {
             log.info("Approved and delivered {} credentials for request {}: types={}",
                     result.getCredentialsCount(), requestId, result.getCredentialTypes());
 
-            return ResponseEntity.ok("Credentials issued and delivered successfully");
+            return ResponseEntity.ok(Map.of("status", "ISSUED"));
+        } catch (NoSuchElementException e) {
+            log.warn("Approval request does not exist: {}", requestId);
+            return error(HttpStatus.NOT_FOUND);
         } catch (IllegalArgumentException e) {
             log.warn("Invalid approval request: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Invalid approval request: " + e.getMessage());
+            return error(HttpStatus.BAD_REQUEST);
         } catch (Exception e) {
             log.error("Error approving request: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -73,25 +79,58 @@ public class IssuerAPIController {
             @PathVariable String requestId,
             @RequestBody Map<String, String> requestBody) {
 
-        String rejectionReason = requestBody.get("reason");
+        String rejectionReason = requestBody != null ? requestBody.get("reason") : null;
         if (rejectionReason == null || rejectionReason.isBlank()) {
-            return ResponseEntity.badRequest().body("Rejection reason is required");
+            return error(HttpStatus.BAD_REQUEST);
         }
 
         try {
             boolean success = issuerAPIService.rejectCredentialRequest(requestId, rejectionReason);
             if (success) {
                 log.info("Rejected credential request {}: {}", requestId, rejectionReason);
-                return ResponseEntity.ok("Credential request rejected successfully");
+                return ResponseEntity.ok(Map.of("status", "REJECTED"));
             } else {
-                return ResponseEntity.status(500).body("Failed to reject request");
+                return error(HttpStatus.INTERNAL_SERVER_ERROR);
             }
+        } catch (NoSuchElementException e) {
+            log.warn("Rejection request does not exist: {}", requestId);
+            return error(HttpStatus.NOT_FOUND);
         } catch (IllegalArgumentException e) {
             log.warn("Invalid rejection request: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Invalid rejection request: " + e.getMessage());
+            return error(HttpStatus.BAD_REQUEST);
         } catch (Exception e) {
             log.error("Error rejecting request: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * Revoke a credential by its status list entry endpoint.
+     * Sets the entry's status bit to 1 and re-signs the published status list. Revocation is not reversible.
+     *
+     * @param listId the status list ID, the last path segment of the credential's {@code statusListCredential}
+     * @param index the credential's {@code statusListIndex}
+     * @return 200 when the entry is revoked (also when it already was), 404 when the list does not exist,
+     *         400 when the index has not been allocated, 500 on any other failure
+     */
+    @PostMapping(path = "/status-lists/{listId}/entries/{index}/revoke")
+    public ResponseEntity<?> revokeStatusEntry(@PathVariable String listId, @PathVariable int index) {
+        try {
+            boolean revoked = issuerAPIService.revokeStatusEntry(listId, index);
+            return ResponseEntity.ok(Map.of("status", revoked ? "REVOKED" : "ALREADY_REVOKED"));
+        } catch (NoSuchElementException e) {
+            log.warn("Revocation for unknown status list {}", listId);
+            return error(HttpStatus.NOT_FOUND);
+        } catch (IllegalArgumentException e) {
+            log.warn("Invalid revocation request: {}", e.getMessage());
+            return error(HttpStatus.BAD_REQUEST);
+        } catch (Exception e) {
+            log.error("Error revoking status list entry: {}", e.getMessage(), e);
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    private ResponseEntity<DcpErrorResponse> error(HttpStatus status) {
+        return ResponseEntity.status(status).body(DcpErrorResponse.from(status));
     }
 }

@@ -6,13 +6,16 @@ import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.ECDSASigner;
 import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import it.eng.dcp.common.config.BaseDidDocumentConfiguration;
 import it.eng.dcp.common.exception.DidResolutionException;
 import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.CredentialRequestMessage.CredentialReference;
+import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.service.did.DidResolverService;
+import it.eng.dcp.common.service.did.ResolvedVerificationMethod;
 import it.eng.dcp.issuer.config.CredentialMetadataConfig;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import org.junit.jupiter.api.Assertions;
@@ -27,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Stream;
@@ -34,6 +38,7 @@ import java.util.stream.Stream;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -90,6 +95,18 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     }
 
     /**
+     * Serves a DID document whose id is the requested DID, because token validation checks that
+     * {@code sub} equals the resolved DID Document id.
+     *
+     * @throws IOException never; declared by the mocked resolver method
+     */
+    @BeforeEach
+    void serveDidDocuments() throws IOException {
+        when(didResolverService.fetchDidDocumentCached(anyString()))
+                .thenAnswer(inv -> DidDocument.Builder.newInstance().id(inv.getArgument(0)).build());
+    }
+
+    /**
      * Creates a self-issued ID token signed with the given key.
      *
      * @param signingKey The private EC key to sign the token
@@ -97,13 +114,25 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
      * @throws JOSEException if token creation fails
      */
     private String createToken(ECKey signingKey) throws JOSEException {
+        return createToken(signingKey, IssuerControllerIT.HOLDER_DID);
+    }
+
+    /**
+     * Creates a valid token for the given DID (used as issuer and subject).
+     *
+     * @param signingKey The private EC key to sign the token
+     * @param did        The DID placed in the iss and sub claims
+     * @return Signed JWT token string
+     * @throws JOSEException if token creation fails
+     */
+    private String createToken(ECKey signingKey, String did) throws JOSEException {
         Instant now = Instant.now();
         Instant exp = now.plusSeconds(300); // 5 minutes
 
         String aud = config.getDidDocumentConfig().getDid();
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
-                .issuer(IssuerControllerIT.HOLDER_DID)
-                .subject(IssuerControllerIT.HOLDER_DID)
+                .issuer(did)
+                .subject(did)
                 .audience(aud)
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(exp))
@@ -121,6 +150,10 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         return jwt.serialize();
     }
 
+    private Optional<ResolvedVerificationMethod> resolvedVerificationMethod(String did, JWK publicKey) {
+        return Optional.of(new ResolvedVerificationMethod(did + "#" + HOLDER_KEY_ID, publicKey));
+    }
+
     /**
      * Tests successful credential request with valid token and matching public key.
      * Mock returns the correct public key, allowing signature verification to succeed.
@@ -128,11 +161,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_success_withValidToken() throws Exception {
         // Mock: Return MATCHING public key for holder
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         // Create valid token signed with holder's private key
         String token = createToken(holderKeyPair);
@@ -166,7 +199,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_failure_didNotFound() throws Exception {
         // Mock: Throw exception (DID not found)
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
@@ -201,11 +234,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void createCredentialRequest_failure_keyNotFound() throws Exception {
         // Mock: Return null (key not found)
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(null);
+                .thenReturn(Optional.empty());
 
         String token = createToken(holderKeyPair);
 
@@ -261,11 +294,11 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     public void createCredentialRequest_badRequest_noHolderPid() throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(
+        when(didResolverService.resolveVerificationMethod(
                 eq(HOLDER_DID),
                 eq(HOLDER_KEY_ID),
                 eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -319,7 +352,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_didNotFound(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Throw exception (DID not found)
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
                 .thenThrow(new DidResolutionException("DID not found"));
 
         String token = createToken(holderKeyPair);
@@ -343,8 +376,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_keyNotFound(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Return null (key not found)
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(null);
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(Optional.empty());
 
         String token = createToken(holderKeyPair);
 
@@ -384,8 +417,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @MethodSource("protectedEndpoints")
     void protectedEndpoint_unauthorized_expiredToken(String method, String endpoint, Map<String, Object> body) throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         // Create token that expired 10 minutes ago
         String expiredToken = createExpiredToken(holderKeyPair);
@@ -410,8 +443,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void getMetadata_success_withValidToken() throws Exception {
         // Mock: Return matching public key
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialId = credentialMetadataConfig.getSupported().get(0).getId();
@@ -432,8 +465,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void approveRequest_success_withoutCustomClaims() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -461,6 +494,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
 
         // Approve the request
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isOk());
@@ -474,8 +508,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void approveRequest_success_withCustomClaims() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -507,6 +541,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         approvalBody.put("customClaims", customClaims);
 
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(approvalBody)))
                 .andExpect(status().isOk());
@@ -522,8 +557,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         when(credentialDeliveryService.deliverCredentials(anyString(), anyList())).thenReturn(false);
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -550,6 +585,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
 
         // Approve the request - should fail due to delivery failure
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isInternalServerError());
@@ -567,8 +603,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
                 .thenThrow(new RuntimeException("Network error"));
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
@@ -595,6 +631,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
 
         // Approve the request - should fail due to exception
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isInternalServerError());
@@ -603,14 +640,16 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     }
 
     /**
-     * Tests approval failure with invalid request ID.
+     * Tests that approval of a missing request returns not found.
      */
     @Test
-    void approveRequest_failure_invalidRequestId() throws Exception {
+    void approveRequest_failure_requestNotFound() throws Exception {
         mockMvc.perform(post("/api/issuer/requests/{requestId}/approve", "invalid-request-id")
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     // ==================== POST /issuer/requests/{requestId}/reject Tests ====================
@@ -621,8 +660,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void rejectRequest_success() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -652,6 +691,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         rejectionBody.put("reason", "Holder not verified");
 
         mockMvc.perform(post("/api/issuer/requests/{requestId}/reject", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectionBody)))
                 .andExpect(status().isOk());
@@ -668,8 +708,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         when(credentialDeliveryService.rejectCredentialRequest(anyString(), anyString())).thenReturn(false);
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -699,6 +739,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         rejectionBody.put("reason", "Holder not verified");
 
         mockMvc.perform(post("/api/issuer/requests/{requestId}/reject", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectionBody)))
                 .andExpect(status().isInternalServerError());
@@ -716,8 +757,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
                 .thenThrow(new RuntimeException("Connection timeout"));
 
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
 
@@ -747,6 +788,7 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
         rejectionBody.put("reason", "Holder not verified");
 
         mockMvc.perform(post("/api/issuer/requests/{requestId}/reject", requestId)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectionBody)))
                 .andExpect(status().isInternalServerError());
@@ -755,17 +797,19 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     }
 
     /**
-     * Tests rejection failure with invalid request ID.
+     * Tests that rejection of a missing request returns not found.
      */
     @Test
-    void rejectRequest_failure_invalidRequestId() throws Exception {
+    void rejectRequest_failure_requestNotFound() throws Exception {
         Map<String, String> rejectionBody = new HashMap<>();
         rejectionBody.put("reason", "Invalid holder");
 
         mockMvc.perform(post("/api/issuer/requests/invalid-id/reject")
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectionBody)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("not_found"));
     }
 
     // ==================== GET /issuer/requests/{requestId} Tests ====================
@@ -776,8 +820,8 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
     @Test
     void getRequest_success() throws Exception {
         // First create a credential request
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
@@ -818,13 +862,58 @@ public class IssuerControllerIT extends BaseIssuerIntegrationTest {
      */
     @Test
     void getRequest_notFound() throws Exception {
-        when(didResolverService.resolvePublicKey(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
-                .thenReturn(holderKeyPair.toPublicJWK());
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
 
         String token = createToken(holderKeyPair);
         mockMvc.perform(get("/issuer/requests/{requestId}", "non-existent-id")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
+    }
+
+    /**
+     * A different authenticated DID must get 404 for another client's request, identical to an unknown id.
+     */
+    @Test
+    void getRequest_otherAuthenticatedClient_returnsNotFound() throws Exception {
+        String otherDid = "did:test:other-holder";
+        when(didResolverService.resolveVerificationMethod(eq(HOLDER_DID), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(HOLDER_DID, holderKeyPair.toPublicJWK()));
+        when(didResolverService.resolveVerificationMethod(eq(otherDid), eq(HOLDER_KEY_ID), eq("capabilityInvocation")))
+                .thenReturn(resolvedVerificationMethod(otherDid, holderKeyPair.toPublicJWK()));
+
+        String credentialType = credentialMetadataConfig.getSupported().get(0).getId();
+        CredentialRequestMessage requestMessage = CredentialRequestMessage.Builder
+                .newInstance()
+                .holderPid(HOLDER_DID)
+                .credentials(List.of(CredentialReference.Builder.newInstance().id(credentialType).build()))
+                .build();
+
+        String location = mockMvc.perform(post("/issuer/credentials")
+                        .header("Authorization", "Bearer " + createToken(holderKeyPair))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(requestMessage)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getHeader("Location");
+        Assertions.assertNotNull(location);
+        String requestId = location.substring(location.lastIndexOf('/') + 1);
+
+        String foreign = mockMvc.perform(get("/issuer/requests/{requestId}", requestId)
+                        .header("Authorization", "Bearer " + createToken(holderKeyPair, otherDid)))
+                .andExpect(status().isNotFound())
+                .andReturn().getResponse().getContentAsString();
+        String unknown = mockMvc.perform(get("/issuer/requests/{requestId}", "non-existent-id")
+                        .header("Authorization", "Bearer " + createToken(holderKeyPair, otherDid)))
+                .andExpect(status().isNotFound())
+                .andReturn().getResponse().getContentAsString();
+        Assertions.assertEquals(unknown, foreign);
+
+        // the owner still gets the status
+        mockMvc.perform(get("/issuer/requests/{requestId}", requestId)
+                        .header("Authorization", "Bearer " + createToken(holderKeyPair)))
+                .andExpect(status().isOk());
     }
 
     // ==================== Helper Methods ====================
