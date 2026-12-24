@@ -36,7 +36,10 @@ import static org.mockito.Mockito.when;
         "dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN",
         "dcp.admin.users[1].username=" + BaseIssuerIntegrationTest.NON_ADMIN_USERNAME,
         "dcp.admin.users[1].password={noop}" + BaseIssuerIntegrationTest.NON_ADMIN_PASSWORD,
-        "dcp.admin.users[1].authorities[0]=DCP_ISSUER_AUDITOR"
+        "dcp.admin.users[1].authorities[0]=DCP_ISSUER_AUDITOR",
+        "dcp.admin.users[2].username=" + BaseIssuerIntegrationTest.OTHER_ADMIN_USERNAME,
+        "dcp.admin.users[2].password={noop}" + BaseIssuerIntegrationTest.OTHER_ADMIN_PASSWORD,
+        "dcp.admin.users[2].authorities[0]=DCP_ISSUER_ADMIN"
 })
 public class BaseIssuerIntegrationTest {
 
@@ -51,6 +54,10 @@ public class BaseIssuerIntegrationTest {
     protected static final String NON_ADMIN_USERNAME = "issuer-auditor";
     /** Plain password of {@link #NON_ADMIN_USERNAME}; test value only. */
     protected static final String NON_ADMIN_PASSWORD = "issuer-auditor-test-password";
+    /** Second administrator used to verify that lockout is keyed by username. */
+    protected static final String OTHER_ADMIN_USERNAME = "issuer-admin-other";
+    /** Plain password of {@link #OTHER_ADMIN_USERNAME}; test value only. */
+    protected static final String OTHER_ADMIN_PASSWORD = "issuer-admin-other-test-password";
 
     private static final String HOLDER_KEY_ID = "holder-key-1";
     private static final String ISSUER_KEY_ID = "issuer-key-1";

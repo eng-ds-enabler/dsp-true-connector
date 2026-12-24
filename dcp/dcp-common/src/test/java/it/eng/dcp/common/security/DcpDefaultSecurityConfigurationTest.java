@@ -8,9 +8,12 @@ import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
+import java.time.Duration;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class DcpDefaultSecurityConfigurationTest {
 
@@ -53,5 +56,25 @@ class DcpDefaultSecurityConfigurationTest {
                 .withPropertyValues("dcp.security.protocol-authentication.enabled=true")
                 .run(context -> assertThat(context).hasFailed().getFailure()
                         .hasStackTraceContaining("needs a DcpCallerVerifier bean"));
+    }
+
+    @Test
+    @DisplayName("Issuer lockout properties bind configured failure and duration limits")
+    void issuerAdminLockoutProperties_customValues_areBound() {
+        new WebApplicationContextRunner()
+                .withUserConfiguration(DcpSecurityTestHost.class)
+                .withPropertyValues(
+                        "dcp.issuer.admin.lockout.max-failures=3",
+                        "dcp.issuer.admin.lockout.failure-window=PT7M",
+                        "dcp.issuer.admin.lockout.lockout-duration=PT9M")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    DcpIssuerAdminLockoutProperties properties =
+                            context.getBean(DcpIssuerAdminLockoutProperties.class);
+
+                    assertEquals(3, properties.getMaxFailures());
+                    assertEquals(Duration.ofMinutes(7), properties.getFailureWindow());
+                    assertEquals(Duration.ofMinutes(9), properties.getLockoutDuration());
+                });
     }
 }

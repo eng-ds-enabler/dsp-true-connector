@@ -14,11 +14,12 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration;
 import org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -29,6 +30,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -72,7 +74,8 @@ import java.util.Objects;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnMissingBean(SecurityFilterChain.class)
 @EnableWebSecurity
-@EnableConfigurationProperties({DcpProperties.class, DcpAdminProperties.class, DcpSecurityProperties.class})
+@EnableConfigurationProperties({DcpProperties.class, DcpAdminProperties.class, DcpSecurityProperties.class,
+        DcpIssuerAdminLockoutProperties.class})
 public class DcpDefaultSecurityConfiguration {
 
     private static final String BASIC_REALM = "dcp-admin";
@@ -117,6 +120,31 @@ public class DcpDefaultSecurityConfiguration {
     }
 
     /**
+     * In-memory failed-login state for the standalone Issuer administration API.
+     *
+     * @param properties the Issuer login lockout settings
+     * @return the login throttle
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public IssuerAdminLoginThrottle issuerAdminLoginThrottle(DcpIssuerAdminLockoutProperties properties) {
+        return new IssuerAdminLoginThrottle(properties);
+    }
+
+    /**
+     * Records successful and failed HTTP Basic authentications for the Issuer administration API.
+     *
+     * @param throttle the state updated for each authentication event
+     * @return the authentication event listener
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public IssuerAdminAuthenticationEventListener issuerAdminAuthenticationEventListener(
+            IssuerAdminLoginThrottle throttle) {
+        return new IssuerAdminAuthenticationEventListener(throttle);
+    }
+
+    /**
      * Chain of the public endpoints: permitted without credentials.
      *
      * @param http the HTTP security builder
@@ -154,6 +182,8 @@ public class DcpDefaultSecurityConfiguration {
      * @param properties the DCP properties holding the base paths
      * @param dcpAdminUserDetailsService the administration users
      * @param dcpAdminPasswordEncoder the password encoder of the administration users
+     * @param issuerAdminLoginThrottle the failed-login state for Issuer administration requests
+     * @param applicationEventPublisher publishes authentication events to the listener
      * @return the administration filter chain
      * @throws Exception when the chain cannot be built
      */
@@ -161,11 +191,16 @@ public class DcpDefaultSecurityConfiguration {
     @Order(2)
     public SecurityFilterChain dcpAdminSecurityFilterChain(HttpSecurity http, DcpProperties properties,
                                                            UserDetailsService dcpAdminUserDetailsService,
-                                                           PasswordEncoder dcpAdminPasswordEncoder) throws Exception {
+                                                           PasswordEncoder dcpAdminPasswordEncoder,
+                                                           IssuerAdminLoginThrottle issuerAdminLoginThrottle,
+                                                           ApplicationEventPublisher applicationEventPublisher)
+            throws Exception {
         DcpEndpointGroups groups = DcpEndpointGroups.from(properties);
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(dcpAdminUserDetailsService);
         provider.setPasswordEncoder(dcpAdminPasswordEncoder);
-        AuthenticationManager authenticationManager = new ProviderManager(provider);
+        ProviderManager authenticationManager = new ProviderManager(provider);
+        authenticationManager.setAuthenticationEventPublisher(
+                new DefaultAuthenticationEventPublisher(applicationEventPublisher));
 
         BasicAuthenticationEntryPoint entryPoint = new BasicAuthenticationEntryPoint();
         entryPoint.setRealmName(BASIC_REALM);
@@ -179,7 +214,10 @@ public class DcpDefaultSecurityConfiguration {
                     }
                     authorize.anyRequest().denyAll();
                 })
-                .httpBasic(basic -> basic.realmName(BASIC_REALM).authenticationEntryPoint(entryPoint))
+                .addFilterBefore(new IssuerAdminLoginThrottleFilter(issuerAdminLoginThrottle),
+                        BasicAuthenticationFilter.class)
+                .httpBasic(basic -> basic.realmName(BASIC_REALM).authenticationEntryPoint(entryPoint)
+                        .authenticationDetailsSource(IssuerAdminAuthenticationDetails::new))
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint));
         applyStatelessDefaults(http);
         return http.build();

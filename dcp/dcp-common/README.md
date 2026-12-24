@@ -97,6 +97,7 @@ A public endpoint can sit below a protocol or administration pattern (the status
 
 1. Public: the public group, `/actuator/health/**` and `/error` need no credentials.
 2. Administration: HTTP Basic with the users of `dcp.admin.users[n]` (`username`, `password` as a `DelegatingPasswordEncoder` hash, `authorities`). `401` without or with wrong credentials, `403` for a user without the authority of the endpoint. With no user configured every administration request gets `401` (fail closed).
+   On `/api/issuer/**`, failed logins are throttled per normalized username and client IP. The default limit is five failures in 15 minutes, followed by a 15-minute lockout; successful authentication resets the key. State is in memory per replica and is configured by `dcp.issuer.admin.lockout.*`.
 3. Protocol: lets requests through to the endpoints, which validate the Self-Issued ID Token themselves (the Issuer and the Credential Service). With `dcp.security.protocol-authentication.enabled=true` the chain runs the `DcpAuthenticationFilter` instead, through the host's `DcpCallerVerifier` bean, and answers `401` for a missing or invalid token.
 4. Every other path is denied.
 
