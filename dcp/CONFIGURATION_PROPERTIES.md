@@ -433,13 +433,21 @@ When the host application defines no `SecurityFilterChain` (a standalone Issuer,
 | `dcp.admin.users[n].username` | No | — | User name of an administration user (HTTP Basic). Must be unique (ignoring case), without surrounding whitespace. |
 | `dcp.admin.users[n].password` | With a user | — | Password hash in Spring Security `DelegatingPasswordEncoder` format, for example `{bcrypt}$2a$10$...`. A malformed value fails startup; the password is never logged. |
 | `dcp.admin.users[n].authorities[m]` | With a user | — | Authorities of the user: `DCP_ISSUER_ADMIN` for `/api/issuer/**`, `DCP_HOLDER_ADMIN` for the Holder administration endpoints (`/api/did/**`, `/api/key/**`, `/api/v1/dcp/**`, `/api/dev/token/**`). |
+| `dcp.issuer.admin.lockout.max-failures` | No | `5` | Failed HTTP Basic attempts allowed per normalized username and client IP before subsequent `/api/issuer/**` requests get `429`. |
+| `dcp.issuer.admin.lockout.failure-window` | No | `15m` | Window in which failed Issuer admin logins are counted. |
+| `dcp.issuer.admin.lockout.lockout-duration` | No | `15m` | How long a locked username and IP receive `429`; a successful authentication resets the failure counter. |
 | `dcp.security.protocol-authentication.enabled` | No | `false` | Authenticate every protocol request in the chain with the `DcpAuthenticationFilter` (needs a `DcpCallerVerifier` bean; startup fails without one). By default the protocol endpoints validate the Self-Issued ID Token themselves. |
 
 No administration user is configured by default: every administration request is answered with `401` until one is added.
+Issuer lockout state is in memory per replica and is not shared across instances or retained across restarts.
 
 ```properties
 dcp.admin.users[0].username=dcp-admin
 dcp.admin.users[0].password={bcrypt}$2a$10$<bcrypt hash of the password>
 dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN
 dcp.admin.users[0].authorities[1]=DCP_HOLDER_ADMIN
+
+dcp.issuer.admin.lockout.max-failures=5
+dcp.issuer.admin.lockout.failure-window=15m
+dcp.issuer.admin.lockout.lockout-duration=15m
 ```

@@ -50,6 +50,13 @@ No user is configured by default; then every administration request gets 401 (fa
 entries (blank username or password, duplicate username, unknown password encoding) stop the application
 at startup.
 
+The standalone Issuer also throttles failed HTTP Basic logins on `/api/issuer/**` by normalized username and
+client IP. Five failures within the default 15-minute window cause subsequent requests for that key to receive
+429 for 15 minutes; successful authentication clears that key. Threshold, failure window and lockout duration
+are configurable through `dcp.issuer.admin.lockout.*`. The state is held in memory per replica.
+
+The public `/actuator/health` endpoint exposes only status by default; health details require authorization.
+
 ## Alternatives Considered
 - **OAuth2 resource server against Keycloak, as in the connector's `KEYCLOAK` mode** (#405 Q1) → rejected
   because the standalone Issuer and the DCP library may not depend on Keycloak, and a default installation
@@ -62,6 +69,9 @@ at startup.
 - **A Spring Boot default user (`spring.security.user.*`)** → rejected because Boot generates and logs a
   random password when none is set, allows only one user, and its property names differ from the
   `dcp.admin.users[n]` contract that #445 keeps.
+- **A shared persistent lockout store** → rejected for this standalone mitigation because it would add
+  storage and coordination to the default security chain; clustered deployments should apply a shared
+  rate limit at the network edge instead.
 
 ## Rationale
 
@@ -77,10 +87,16 @@ Matching `/api/issuer/**` by pattern protects endpoints added later, such as the
 so the DCP protocol behaviour does not change. Using the property names of D-ARC-008 lets #445 move the
 chains into the library without a configuration change.
 
+The in-memory failed-login throttle is scoped to the normalized username and client IP, so one caller does not
+lock out the same administrator connecting from another address. Keeping its state per replica avoids adding
+persistent credential-attack state or a new storage dependency; operators of clustered deployments must use a
+shared edge-level limit for cluster-wide protection.
+
 ## Consequences
 
 ### Positive
 - Approve, reject and key rotation require an authenticated administrator; the P0 finding is closed.
+- Repeated failed Issuer admin logins are throttled, and anonymous health checks expose only status.
 - A fresh installation is closed for administration until an operator configures a user.
 - The DCP protocol endpoints, DID documents and health check behave as before.
 - The configuration contract matches the standalone default chains planned in #445.
@@ -88,14 +104,17 @@ chains into the library without a configuration change.
 ### Negative
 - Users and authorities live in configuration: adding or removing an administrator needs a restart.
 - HTTP Basic sends the credentials on every request, so it is only safe over TLS.
+- Lockout state is in memory per replica and is lost on restart; clustered deployments need an edge-level limit
+  for a shared lockout budget.
 - CI, the DCP e2e tests and every script calling the administration API must send credentials.
 - Paths that were reachable by accident (for example `/actuator/info`) are now denied.
 
 ### Risks
 - **Weak or `{noop}` passwords in production.** Mitigation: `{noop}` logs a WARN at startup, and the
   deployment guide asks for a bcrypt (or stronger) hash from a secret store.
-- **Brute force against HTTP Basic.** The Issuer has no lockout or rate limit. Mitigation: bcrypt makes
-  each guess expensive; operators should put the administration API behind TLS and network restrictions.
+- **Brute force against HTTP Basic.** In-memory throttling limits repeated failures per username and client IP on
+  each replica; it does not share state across replicas or restarts. Mitigation: use TLS and network restrictions,
+  and configure a shared edge-level rate limit for clustered deployments.
 - **Single Issuer identity.** An administrator may act on every request and status list belonging to
   this standalone Issuer. This is intentional for its one-participant topology; Holder request
   ownership is still enforced by the protocol status endpoint. Multiple independent Issuer identities
@@ -108,10 +127,12 @@ chains into the library without a configuration change.
   deployment)
 - Docs: [doc/security.md](../../security.md#dcp-issuer-administration-api-standalone-issuer),
   [dcp/dcp-issuer/DEPLOYMENT.md](../../../dcp/dcp-issuer/DEPLOYMENT.md#administration-api-users),
+  [dcp/CONFIGURATION_PROPERTIES.md](../../../dcp/CONFIGURATION_PROPERTIES.md#16-administration-users-and-default-security-chains),
   [dcp/dcp-issuer/API.md](../../../dcp/dcp-issuer/API.md#authentication),
   [dcp/doc/DCP_SPEC_GAPS.md](../../../dcp/doc/DCP_SPEC_GAPS.md),
   [dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md](../../../dcp/doc/SPEC_DCP_PARTICIPANT_CONTEXT_AND_ZONE_SECURITY.md)
 - Tickets: [#405](https://github.com/eng-ds-enabler/dsp-true-connector/issues/405),
   [#445](https://github.com/eng-ds-enabler/dsp-true-connector/issues/445),
+  [#512](https://github.com/eng-ds-enabler/dsp-true-connector/issues/512),
   [#426](https://github.com/eng-ds-enabler/dsp-true-connector/issues/426),
   [#397](https://github.com/eng-ds-enabler/dsp-true-connector/issues/397)

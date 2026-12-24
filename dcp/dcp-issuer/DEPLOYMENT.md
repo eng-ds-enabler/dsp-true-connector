@@ -132,6 +132,12 @@ Generate the hash with any bcrypt tool, for example `htpasswd -bnBC 10 "" '<pass
   `{ldap}`) are accepted but log a WARN; use them for local tests only, never in production.
 - The Issuer never logs passwords or their hashes. Send the credentials over TLS only (`server.ssl.enabled=true`).
 
+Failed HTTP Basic logins to `/api/issuer/**` are throttled per normalized username and client IP. The default
+allows five failures in a 15-minute window; subsequent requests for that username and IP receive `429` for
+15 minutes. Successful authentication resets the counter. Configure `dcp.issuer.admin.lockout.max-failures`,
+`dcp.issuer.admin.lockout.failure-window` and `dcp.issuer.admin.lockout.lockout-duration` to change these limits.
+The limiter is in memory per replica, so restarts clear it and multiple replicas do not share a lockout budget.
+
 ### Step 3: Configure MongoDB
 
 For production, secure your MongoDB instance:
@@ -289,8 +295,9 @@ docker-compose down
    other actuator path, so exposing more endpoints does not make them reachable):
    ```properties
    management.endpoints.web.exposure.include=health,info,metrics
-   management.endpoint.health.show-details=always
+   management.endpoint.health.show-details=when-authorized
    ```
+   Anonymous health checks expose only the status; health details are shown only to an authorized caller.
 
 2. **Configure Logging**:
    ```properties

@@ -8,8 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.health.Health;
+import org.springframework.boot.actuate.health.HealthIndicator;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.context.annotation.Bean;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 
@@ -35,6 +40,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Basic credentials.
  */
 public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
+
+    @TestConfiguration
+    static class HealthDetailsConfiguration {
+
+        @Bean
+        HealthIndicator testHealthDetails() {
+            return () -> Health.up().withDetail("databaseVersion", "test").build();
+        }
+    }
 
     private static final String APPROVE_PATH = "/api/issuer/requests/unknown-request/approve";
     private static final String REJECT_PATH = "/api/issuer/requests/unknown-request/reject";
@@ -72,6 +86,54 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
         mockMvc.perform(post(ROTATE_PATH).with(httpBasic("unknown-user", ADMIN_PASSWORD)))
                 .andExpect(status().isUnauthorized());
         verify(keyProvider, never()).rotate(any());
+    }
+
+    @Test
+    @DisplayName("Issuer admin lockout is isolated by username and IP and resets after successful authentication")
+    void adminEndpoint_failedLogins_lockOutOnlyMatchingUsernameAndIp() throws Exception {
+        when(keyProvider.rotate(any())).thenReturn("issuer-rotated");
+        String lockedIp = "198.51.100.31";
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(post(ROTATE_PATH)
+                            .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                            .with(remoteAddress(lockedIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post(ROTATE_PATH)
+                        .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                        .with(remoteAddress(lockedIp)))
+                .andExpect(status().isTooManyRequests());
+
+        mockMvc.perform(post(ROTATE_PATH)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
+                        .with(remoteAddress("198.51.100.32")))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(ROTATE_PATH)
+                        .with(httpBasic(OTHER_ADMIN_USERNAME, OTHER_ADMIN_PASSWORD))
+                        .with(remoteAddress(lockedIp)))
+                .andExpect(status().isOk());
+
+        String resetIp = "198.51.100.33";
+        for (int attempt = 0; attempt < 4; attempt++) {
+            mockMvc.perform(post(ROTATE_PATH)
+                            .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                            .with(remoteAddress(resetIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post(ROTATE_PATH)
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
+                        .with(remoteAddress(resetIp)))
+                .andExpect(status().isOk());
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(post(ROTATE_PATH)
+                            .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                            .with(remoteAddress(resetIp)))
+                    .andExpect(status().isUnauthorized());
+        }
+        mockMvc.perform(post(ROTATE_PATH)
+                        .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                        .with(remoteAddress(resetIp)))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test
@@ -158,6 +220,15 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     }
 
     @Test
+    @DisplayName("Anonymous health checks expose only the status")
+    void healthEndpoint_anonymous_hidesDetails() throws Exception {
+        mockMvc.perform(get("/actuator/health").accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @Test
     @DisplayName("A DID document path below /api/issuer is not challenged by the administration chain")
     void didDocumentBelowAdminPath_anonymous_notChallenged() throws Exception {
         mockMvc.perform(get("/api/issuer/did.json"))
@@ -177,5 +248,12 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
     void unknownPath_anonymous_isDenied() throws Exception {
         mockMvc.perform(get("/some/other/path"))
                 .andExpect(status().isForbidden());
+    }
+
+    private static RequestPostProcessor remoteAddress(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
     }
 }

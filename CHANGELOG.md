@@ -94,6 +94,9 @@ All notable changes to this project will be documented in this file.
   - New `IssuerTrustService.isTrustedIssuer(String)`: trusted for at least one credential type.
 - DCP issuer documentation (`dcp/dcp-issuer/API.md`, `dcp/doc/quick_start.md`): approve, reject and key rotation are documented under the local administration API path `/api/issuer/...` (`/api/issuer/key/rotate`), with a note that authentication is not enforced yet (#405). `holderPid` is described as the Holder-side request ID (DCP §6.4.1), and credential request examples include `@context` and `type`. The non-existent `POST /issuer/requests` alias is removed, and the rejection body key is `reason` (not `rejectionReason`). Documentation only.
 
+### Security
+- DCP Issuer (#512): anonymous health checks now expose only status, and failed HTTP Basic logins to `/api/issuer/**` are throttled per username and client IP (five failures per 15 minutes, then a 15-minute in-memory per-replica lockout by default). Operators can configure the failure threshold, window and lockout duration under `dcp.issuer.admin.lockout.*`.
+
 ## [0.7.9-SNAPSHOT] - 12.14.2026. - Keycloak multi realm support
 
 ### Changed

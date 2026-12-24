@@ -70,6 +70,29 @@ class DcpDefaultSecurityStandaloneIT {
     }
 
     @Test
+    @DisplayName("Failed Holder admin logins do not lock the Issuer admin API")
+    void holderAdminFailures_doNotLockIssuerAdmin() throws Exception {
+        String clientIp = "198.51.100.41";
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mockMvc.perform(post("/api/key/rotate")
+                            .with(httpBasic("issuer-admin", "wrong"))
+                            .with(request -> {
+                                request.setRemoteAddr(clientIp);
+                                return request;
+                            }))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        mockMvc.perform(post("/api/issuer/key/rotate")
+                        .with(httpBasic("issuer-admin", "issuer-secret"))
+                        .with(request -> {
+                            request.setRemoteAddr(clientIp);
+                            return request;
+                        }))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("Administration endpoints ignore a Bearer token and answer 401")
     void adminEndpoint_bearerToken_returns401() throws Exception {
         mockMvc.perform(post("/api/issuer/key/rotate")
