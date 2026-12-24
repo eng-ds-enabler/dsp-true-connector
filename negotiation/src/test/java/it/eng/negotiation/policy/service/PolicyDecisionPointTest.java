@@ -286,4 +286,60 @@ class PolicyDecisionPointTest {
         assertFalse(policyDecision.isAllowed());
         assertEquals("Location is in the allowed", policyDecision.getMessage());
     }
+
+    @Test
+    void evaluateSkipCount_skipsExceededCountConstraint() {
+        PolicyRequest request = PolicyRequest.Builder.newInstance()
+                .agreementId("agreementId")
+                .resourceId("resourceId")
+                .userId("userId")
+                .action(Action.USE)
+                .attribute(PolicyConstants.CURRENT_COUNT, 99)
+                .build();
+
+        PolicyDecision policyDecision = policyDecisionPoint.evaluate(request, NegotiationMockObjectUtil.AGREEMENT, true);
+
+        assertNotNull(policyDecision);
+        assertTrue(policyDecision.isAllowed());
+    }
+
+    @Test
+    void evaluateSkipCount_stillEvaluatesDateTimeConstraint() {
+        Constraint countConstraint = Constraint.Builder.newInstance()
+                .leftOperand(LeftOperand.COUNT)
+                .operator(Operator.LT)
+                .rightOperand("5")
+                .build();
+        Constraint expiredDateConstraint = Constraint.Builder.newInstance()
+                .leftOperand(LeftOperand.DATE_TIME)
+                .operator(Operator.GT)
+                .rightOperand(LocalDateTime.now().plusDays(1).format(DateTimeFormatter.ISO_DATE_TIME))
+                .build();
+        Permission permission = Permission.Builder.newInstance()
+                .action(Action.USE)
+                .target(NegotiationMockObjectUtil.TARGET)
+                .constraint(List.of(countConstraint, expiredDateConstraint))
+                .build();
+        Agreement agreement = Agreement.Builder.newInstance()
+                .id(NegotiationMockObjectUtil.generateUUID())
+                .assignee(NegotiationMockObjectUtil.ASSIGNEE)
+                .assigner(NegotiationMockObjectUtil.ASSIGNER)
+                .target(NegotiationMockObjectUtil.TARGET)
+                .timestamp(ZonedDateTime.now().minusDays(2).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                .permission(List.of(permission))
+                .build();
+
+        PolicyRequest request = PolicyRequest.Builder.newInstance()
+                .agreementId(agreement.getId())
+                .resourceId(agreement.getTarget())
+                .userId("userId")
+                .action(Action.USE)
+                .attribute(PolicyConstants.CURRENT_COUNT, 99)
+                .build();
+
+        PolicyDecision policyDecision = policyDecisionPoint.evaluate(request, agreement, true);
+
+        assertNotNull(policyDecision);
+        assertFalse(policyDecision.isAllowed());
+    }
 }

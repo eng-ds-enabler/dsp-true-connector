@@ -5,6 +5,7 @@ import it.eng.tools.service.TenantContextHolder;
 import com.fasterxml.jackson.databind.JsonNode;
 import it.eng.datatransfer.exceptions.DataTransferAPIException;
 import it.eng.datatransfer.exceptions.DownloadException;
+import it.eng.datatransfer.exceptions.TransferPolicyDeniedException;
 import it.eng.datatransfer.exceptions.TransferProcessInvalidStateException;
 import it.eng.datatransfer.model.DataTransferFormat;
 import it.eng.datatransfer.model.DataTransferRequest;
@@ -25,6 +26,7 @@ import it.eng.tools.response.GenericApiResponse;
 import it.eng.tools.s3.service.S3ClientService;
 import it.eng.tools.service.AuditEventPublisher;
 import it.eng.tools.service.TenantBucketResolver;
+import it.eng.tools.usagecontrol.PolicyEnforcementResult;
 import it.eng.tools.usagecontrol.UsageControlProperties;
 import it.eng.tools.util.CredentialUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -293,6 +295,7 @@ class DataTransferAPIServiceTest {
     @Test
     @DisplayName("Start transfer process success")
     public void startTransfer_success_requestedState() {
+        stubProviderPolicyAllow(DataTransferMockObjectUtil.TRANSFER_PROCESS_REQUESTED_PROVIDER.getAgreementId());
         when(okHttpRestClient.sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class))).thenReturn(apiResponse);
         when(apiResponse.isSuccess()).thenReturn(true);
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_REQUESTED_PROVIDER.getId()))
@@ -309,6 +312,7 @@ class DataTransferAPIServiceTest {
     @DisplayName("Start HTTP-PULL transfer - sends a presigned S3 URL for the dataset as the data address")
     public void startTransfer_httpPull_sendsPresignedUrl() {
         TransferProcess httpPullRequested = providerHttpPullRequested();
+        stubProviderPolicyAllow(httpPullRequested.getAgreementId());
         String presignedUrl = "http://s3.example/bucket/" + DataTransferMockObjectUtil.DATASET_ID + "?X-Amz-Signature=abc";
         when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
         when(artifactTransferService.findArtifact(httpPullRequested)).thenReturn(mock(Artifact.class));
@@ -331,6 +335,7 @@ class DataTransferAPIServiceTest {
     @DisplayName("Start HTTP-PULL transfer failed - dataset has no artifact: 404 and no TransferStartMessage")
     public void startTransfer_httpPull_noArtifact() {
         TransferProcess httpPullRequested = providerHttpPullRequested();
+        stubProviderPolicyAllow(httpPullRequested.getAgreementId());
         when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
         when(artifactTransferService.findArtifact(httpPullRequested))
                 .thenThrow(new DownloadException("No such data exists", HttpStatus.NOT_FOUND));
@@ -342,6 +347,124 @@ class DataTransferAPIServiceTest {
         verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
         verify(s3ClientService, never()).generateGetPresignedUrl(anyString(), anyString(), any(Duration.class));
         verify(transferProcessRepository, never()).save(any(TransferProcess.class));
+    }
+
+    @Test
+    @DisplayName("Start HTTP-PULL transfer - explicit policy denial terminates immediately without presigned URL or TransferStartMessage")
+    public void startTransfer_httpPull_policyDenied_terminatesImmediately() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        stubProviderPolicyDeny(httpPullRequested.getAgreementId(), "Policy expired");
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(okHttpRestClient.sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class)))
+                .thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(true);
+
+        assertThrows(TransferPolicyDeniedException.class, () -> apiService.startTransfer(httpPullRequested.getId()));
+
+        verify(artifactTransferService, never()).findArtifact(any());
+        verify(s3ClientService, never()).generateGetPresignedUrl(anyString(), anyString(), any(Duration.class));
+        verify(okHttpRestClient, never()).sendRequestProtocol(contains("/start"), any(JsonNode.class), any(Supplier.class));
+        verify(okHttpRestClient).sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class));
+        verify(transferProcessRepository).save(argCaptorTransferProcess.capture());
+        assertEquals(TransferState.TERMINATED, argCaptorTransferProcess.getValue().getState());
+    }
+
+    @Test
+    @DisplayName("Start HTTP-PUSH transfer - explicit policy denial terminates immediately without TransferStartMessage")
+    public void startTransfer_httpPush_policyDenied_terminatesImmediately() {
+        TransferProcess httpPushRequested = providerHttpPushRequested();
+        stubProviderPolicyDeny(httpPushRequested.getAgreementId(), "Policy denied");
+        when(transferProcessRepository.findById(httpPushRequested.getId())).thenReturn(Optional.of(httpPushRequested));
+        when(okHttpRestClient.sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class)))
+                .thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(true);
+
+        assertThrows(TransferPolicyDeniedException.class, () -> apiService.startTransfer(httpPushRequested.getId()));
+
+        verify(okHttpRestClient, never()).sendRequestProtocol(contains("/start"), any(JsonNode.class), any(Supplier.class));
+        verify(okHttpRestClient).sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class));
+        verify(transferProcessRepository).save(argCaptorTransferProcess.capture());
+        assertEquals(TransferState.TERMINATED, argCaptorTransferProcess.getValue().getState());
+    }
+
+    @Test
+    @DisplayName("Start provider transfer - evaluation service failure fails closed without starting or terminating")
+    public void startTransfer_provider_policyServiceFailure_failsClosedWithoutTerminating() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + httpPullRequested.getAgreementId() + "/enforce?skipCount=true"),
+                eq(HttpMethod.POST), isNull()))
+                .thenReturn(null);
+
+        DataTransferAPIException ex = assertThrows(DataTransferAPIException.class,
+                () -> apiService.startTransfer(httpPullRequested.getId()));
+        assertFalse(ex instanceof TransferPolicyDeniedException);
+
+        verify(s3ClientService, never()).generateGetPresignedUrl(anyString(), anyString(), any(Duration.class));
+        verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
+        verify(transferProcessRepository, never()).save(any(TransferProcess.class));
+    }
+
+    @Test
+    @DisplayName("Start provider transfer - non-decision error payload treated as service failure, not policy denial")
+    public void startTransfer_provider_nonDecisionErrorPayload_failsClosedWithoutTerminating() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        // Simulate an error response without a typed PolicyEnforcementResult (e.g. HTTP 500 or DB error)
+        GenericApiResponse<String> nonDecisionError = GenericApiResponse.error("Database connection refused");
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + httpPullRequested.getAgreementId() + "/enforce?skipCount=true"),
+                eq(HttpMethod.POST), isNull()))
+                .thenReturn(TransferSerializer.serializePlain(nonDecisionError));
+
+        DataTransferAPIException ex = assertThrows(DataTransferAPIException.class,
+                () -> apiService.startTransfer(httpPullRequested.getId()));
+        assertFalse(ex instanceof TransferPolicyDeniedException);
+
+        verify(s3ClientService, never()).generateGetPresignedUrl(anyString(), anyString(), any(Duration.class));
+        verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
+        verify(transferProcessRepository, never()).save(any(TransferProcess.class));
+    }
+
+    @Test
+    @DisplayName("Start provider transfer - usage control disabled skips policy check and starts transfer")
+    public void startTransfer_provider_usageControlDisabled_skipsPolicyCheckAndStarts() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        String presignedUrl = "http://s3.example/bucket/" + DataTransferMockObjectUtil.DATASET_ID + "?X-Amz-Signature=abc";
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(usageControlProperties.usageControlEnabled()).thenReturn(false);
+        when(artifactTransferService.findArtifact(httpPullRequested)).thenReturn(mock(Artifact.class));
+        when(tenantBucketResolver.resolveBucketName(DataTransferMockObjectUtil.TENANT_ID)).thenReturn("tenant-bucket");
+        when(s3ClientService.generateGetPresignedUrl("tenant-bucket", DataTransferMockObjectUtil.DATASET_ID, Duration.ofDays(7L)))
+                .thenReturn(presignedUrl);
+        when(okHttpRestClient.sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class))).thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(true);
+
+        apiService.startTransfer(httpPullRequested.getId());
+
+        verify(okHttpRestClient, never()).sendInternalRequest(anyString(), any(HttpMethod.class), any());
+        verify(transferProcessRepository).save(argCaptorTransferProcess.capture());
+        assertEquals(TransferState.STARTED, argCaptorTransferProcess.getValue().getState());
+    }
+
+    @Test
+    @DisplayName("Start provider transfer - policy denial forces local TERMINATED when peer termination fails")
+    public void startTransfer_provider_policyDenied_peerTerminationFails_forcesLocalTerminated() {
+        TransferProcess httpPullRequested = providerHttpPullRequested();
+        stubProviderPolicyDeny(httpPullRequested.getAgreementId(), "Policy denied");
+        when(transferProcessRepository.findById(httpPullRequested.getId())).thenReturn(Optional.of(httpPullRequested));
+        when(okHttpRestClient.sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class)))
+                .thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(false);
+        when(apiResponse.getMessage()).thenReturn("peer unreachable");
+
+        assertThrows(TransferPolicyDeniedException.class, () -> apiService.startTransfer(httpPullRequested.getId()));
+
+        verify(transferProcessRepository).save(argCaptorTransferProcess.capture());
+        assertEquals(TransferState.TERMINATED, argCaptorTransferProcess.getValue().getState());
     }
 
     @Test
@@ -375,6 +498,7 @@ class DataTransferAPIServiceTest {
     @Test
     @DisplayName("Start transfer process failed - bad request")
     public void startTransfer_failedBadRequest() {
+        stubProviderPolicyAllow(DataTransferMockObjectUtil.TRANSFER_PROCESS_REQUESTED_PROVIDER.getAgreementId());
         when(okHttpRestClient.sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class))).thenReturn(apiResponse);
         when(apiResponse.isSuccess()).thenReturn(false);
         when(apiResponse.getMessage()).thenReturn("error");
@@ -575,11 +699,12 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
 
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null,
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"),
                 "successful response");
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
         when(okHttpRestClient.sendInternalRequest(
-                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getAgreementId() + "/enforce"),
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getAgreementId() + "/enforce?skipCount=true"),
                 eq(HttpMethod.POST), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
 
@@ -612,7 +737,8 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
 
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null, "successful response");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "successful response");
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
@@ -636,15 +762,15 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
 
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null, "successful response");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "successful response");
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
-        when(transferProcessRepository.save(any(TransferProcess.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
-
         when(transferStrategyFactory.getStrategy(any(String.class)))
                 .thenThrow(DataTransferAPIException.class);
+        when(transferProcessRepository.save(any(TransferProcess.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         assertThrows(DataTransferAPIException.class,
                 () -> apiService.downloadData(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()));
@@ -654,26 +780,81 @@ class DataTransferAPIServiceTest {
     }
 
     @Test
-    @DisplayName("Download data - fail - policy not valid")
+    @DisplayName("Download data (consumer) - fail - policy not valid does not auto-terminate")
     public void downloadData_fail_policyNotValid() {
-        when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId()))
-                .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
+        TransferProcess consumerStarted = consumerHttpPullStarted();
+        when(transferProcessRepository.findById(consumerStarted.getId()))
+                .thenReturn(Optional.of(consumerStarted));
 
-        GenericApiResponse<String> internalResponse = GenericApiResponse.error("Policy not valid");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.error(
+                PolicyEnforcementResult.deny("Policy not valid"), "Policy not valid");
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
-        when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + consumerStarted.getAgreementId() + "/enforce"),
+                eq(HttpMethod.POST), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
         // save is called once for isDownloadInProgress=true, then once to reset on policy failure
         when(transferProcessRepository.save(any(TransferProcess.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        CompletableFuture<Void> future = apiService.downloadData(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED.getId());
+        CompletableFuture<Void> future = apiService.downloadData(consumerStarted.getId());
+
+        assertTrue(future.isCompletedExceptionally());
+        ExecutionException ex = assertThrows(ExecutionException.class, future::get);
+        assertInstanceOf(TransferPolicyDeniedException.class, ex.getCause());
+
+        // Two saves: isDownloadInProgress=true at start, then isDownloadInProgress=false on policy failure reset
+        verify(transferProcessRepository, times(2)).save(any(TransferProcess.class));
+        // Consumer side does not auto-terminate
+        verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
+    }
+
+    @Test
+    @DisplayName("Download data (provider HTTP-PUSH) - explicit policy denial terminates STARTED -> TERMINATED without accessing data")
+    public void downloadData_providerHttpPush_policyDenied_terminatesImmediately() {
+        TransferProcess providerStarted = providerHttpPushStarted();
+        when(transferProcessRepository.findById(providerStarted.getId())).thenReturn(Optional.of(providerStarted));
+        stubProviderPolicyDeny(providerStarted.getAgreementId(), "Policy expired before push");
+        when(transferProcessRepository.save(any(TransferProcess.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        when(okHttpRestClient.sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class)))
+                .thenReturn(apiResponse);
+        when(apiResponse.isSuccess()).thenReturn(true);
+
+        CompletableFuture<Void> future = apiService.downloadData(providerStarted.getId());
+
+        assertTrue(future.isCompletedExceptionally());
+        ExecutionException ex = assertThrows(ExecutionException.class, future::get);
+        assertInstanceOf(TransferPolicyDeniedException.class, ex.getCause());
+
+        verify(transferStrategyFactory, never()).getStrategy(anyString());
+        verify(okHttpRestClient).sendRequestProtocol(contains("/termination"), any(JsonNode.class), any(Supplier.class));
+        verify(transferProcessRepository, times(3)).save(argCaptorTransferProcess.capture());
+        assertEquals(TransferState.TERMINATED, argCaptorTransferProcess.getAllValues().get(2).getState());
+    }
+
+    @Test
+    @DisplayName("Download data (provider HTTP-PUSH) - evaluation service failure fails closed without terminating")
+    public void downloadData_providerHttpPush_policyServiceFailure_failsClosedWithoutTerminating() {
+        TransferProcess providerStarted = providerHttpPushStarted();
+        when(transferProcessRepository.findById(providerStarted.getId())).thenReturn(Optional.of(providerStarted));
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + providerStarted.getAgreementId() + "/enforce?skipCount=true"),
+                eq(HttpMethod.POST), isNull()))
+                .thenReturn(null);
+        when(transferProcessRepository.save(any(TransferProcess.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        CompletableFuture<Void> future = apiService.downloadData(providerStarted.getId());
 
         assertTrue(future.isCompletedExceptionally());
         ExecutionException ex = assertThrows(ExecutionException.class, future::get);
         assertInstanceOf(DataTransferAPIException.class, ex.getCause());
+        assertFalse(ex.getCause() instanceof TransferPolicyDeniedException);
 
-        // Two saves: isDownloadInProgress=true at start, then isDownloadInProgress=false on policy failure reset
+        verify(transferStrategyFactory, never()).getStrategy(anyString());
+        verify(okHttpRestClient, never()).sendRequestProtocol(any(String.class), any(JsonNode.class), any(Supplier.class));
         verify(transferProcessRepository, times(2)).save(any(TransferProcess.class));
     }
 
@@ -754,7 +935,8 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED.getId()))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED));
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null, "successful response");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "successful response");
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
 
@@ -780,7 +962,8 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(objectKey))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED));
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null, "successful response");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "successful response");
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
 
@@ -801,7 +984,8 @@ class DataTransferAPIServiceTest {
         when(transferProcessRepository.findById(objectKey))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED));
         when(usageControlProperties.usageControlEnabled()).thenReturn(true);
-        GenericApiResponse<String> internalResponse = GenericApiResponse.success(null, "successful response");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "successful response");
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
 
@@ -818,7 +1002,8 @@ class DataTransferAPIServiceTest {
     @Test
     @DisplayName("View data - fail - policy not valid")
     public void viewData_fail_policyNotValid() {
-        GenericApiResponse<String> internalResponse = GenericApiResponse.error("Policy not valid");
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.error(
+                PolicyEnforcementResult.deny("Policy not valid"), "Policy not valid");
 
         when(transferProcessRepository.findById(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED.getId()))
                 .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED));
@@ -826,7 +1011,7 @@ class DataTransferAPIServiceTest {
         when(okHttpRestClient.sendInternalRequest(any(String.class), any(HttpMethod.class), isNull()))
                 .thenReturn(TransferSerializer.serializePlain(internalResponse));
 
-        assertThrows(DataTransferAPIException.class,
+        assertThrows(TransferPolicyDeniedException.class,
                 () -> apiService.viewData(DataTransferMockObjectUtil.TRANSFER_PROCESS_COMPLETED.getId()));
 
         verify(s3ClientService, times(0)).fileExists(anyString(), anyString());
@@ -987,5 +1172,70 @@ class DataTransferAPIServiceTest {
                 .tenantId(DataTransferMockObjectUtil.TENANT_ID)
                 .state(TransferState.REQUESTED)
                 .build();
+    }
+
+    private TransferProcess providerHttpPushRequested() {
+        return TransferProcess.Builder.newInstance()
+                .id("urn:uuid:" + UUID.randomUUID())
+                .consumerPid(DataTransferMockObjectUtil.CONSUMER_PID)
+                .providerPid(DataTransferMockObjectUtil.PROVIDER_PID)
+                .agreementId(DataTransferMockObjectUtil.AGREEMENT_ID)
+                .callbackAddress(DataTransferMockObjectUtil.CALLBACK_ADDRESS)
+                .datasetId(DataTransferMockObjectUtil.DATASET_ID)
+                .format(DataTransferFormat.HTTP_PUSH.format())
+                .role(IConstants.ROLE_PROVIDER)
+                .tenantId(DataTransferMockObjectUtil.TENANT_ID)
+                .state(TransferState.REQUESTED)
+                .build();
+    }
+
+    private TransferProcess providerHttpPushStarted() {
+        return TransferProcess.Builder.newInstance()
+                .id("urn:uuid:" + UUID.randomUUID())
+                .consumerPid(DataTransferMockObjectUtil.CONSUMER_PID)
+                .providerPid(DataTransferMockObjectUtil.PROVIDER_PID)
+                .agreementId(DataTransferMockObjectUtil.AGREEMENT_ID)
+                .callbackAddress(DataTransferMockObjectUtil.CALLBACK_ADDRESS)
+                .datasetId(DataTransferMockObjectUtil.DATASET_ID)
+                .format(DataTransferFormat.HTTP_PUSH.format())
+                .role(IConstants.ROLE_PROVIDER)
+                .tenantId(DataTransferMockObjectUtil.TENANT_ID)
+                .state(TransferState.STARTED)
+                .build();
+    }
+
+    private TransferProcess consumerHttpPullStarted() {
+        return TransferProcess.Builder.newInstance()
+                .id("urn:uuid:" + UUID.randomUUID())
+                .consumerPid(DataTransferMockObjectUtil.CONSUMER_PID)
+                .providerPid(DataTransferMockObjectUtil.PROVIDER_PID)
+                .agreementId(DataTransferMockObjectUtil.AGREEMENT_ID)
+                .callbackAddress(DataTransferMockObjectUtil.CALLBACK_ADDRESS)
+                .datasetId(DataTransferMockObjectUtil.DATASET_ID)
+                .format(DataTransferFormat.HTTP_PULL.format())
+                .role(IConstants.ROLE_CONSUMER)
+                .tenantId(DataTransferMockObjectUtil.TENANT_ID)
+                .state(TransferState.STARTED)
+                .build();
+    }
+
+    private void stubProviderPolicyAllow(String agreementId) {
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.success(
+                PolicyEnforcementResult.allow("Agreement enforcement is valid"), "Agreement enforcement is ok");
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce?skipCount=true"),
+                eq(HttpMethod.POST), isNull()))
+                .thenReturn(TransferSerializer.serializePlain(internalResponse));
+    }
+
+    private void stubProviderPolicyDeny(String agreementId, String reason) {
+        GenericApiResponse<PolicyEnforcementResult> internalResponse = GenericApiResponse.error(
+                PolicyEnforcementResult.deny(reason), reason);
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        when(okHttpRestClient.sendInternalRequest(
+                eq(ApiEndpoints.INTERNAL_AGREEMENTS_V1 + "/" + agreementId + "/enforce?skipCount=true"),
+                eq(HttpMethod.POST), isNull()))
+                .thenReturn(TransferSerializer.serializePlain(internalResponse));
     }
 }

@@ -55,6 +55,18 @@ public class PolicyEnforcementPoint {
      * @return the policy decision
      */
     public PolicyDecision enforcePolicy(Agreement agreement, String operation) {
+        return enforcePolicy(agreement, operation, false);
+    }
+
+    /**
+     * Enforces a policy for a given agreement and operation, optionally skipping COUNT constraints.
+     *
+     * @param agreement the agreement
+     * @param operation the operation to be performed
+     * @param skipCount when {@code true}, COUNT constraints are skipped (used for provider-side checks)
+     * @return the policy decision
+     */
+    public PolicyDecision enforcePolicy(Agreement agreement, String operation, boolean skipCount) {
         ContractNegotiation contractNegotiation = contractNegotiationRepository.findByAgreement(agreement.getTechnicalId())
                 .orElseThrow(() -> new ContractNegotiationAPIException("Contract negotiation with agreement Id " + agreement.getId() + " not found."));
         if (!ContractNegotiationState.FINALIZED.equals(contractNegotiation.getState())) {
@@ -100,7 +112,9 @@ public class PolicyEnforcementPoint {
         PolicyRequest request = requestBuilder.build();
 
         // Evaluate policy
-        PolicyDecision decision = policyDecisionPoint.evaluate(request, agreement);
+        PolicyDecision decision = skipCount
+                ? policyDecisionPoint.evaluate(request, agreement, true)
+                : policyDecisionPoint.evaluate(request, agreement);
 
         log.debug("Policy enforcement passed: {}", decision.getMessage());
         auditAccess(agreement, contractNegotiation, operation, decision);

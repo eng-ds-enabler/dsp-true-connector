@@ -32,6 +32,19 @@ public class AgreementAPIService {
      * @throws PolicyEnforcementException if the agreement is evaluated as invalid
      */
     public void enforceAgreement(String agreementId) {
+        enforceAgreement(agreementId, false);
+    }
+
+    /**
+     * Enforces the agreement policy for the given agreement identifier, optionally skipping COUNT constraints.
+     * Scopes the lookup to the current tenant when one is set.
+     *
+     * @param agreementId the identifier of the agreement to enforce
+     * @param skipCount   when {@code true}, COUNT constraints are skipped (used for provider-side checks)
+     * @throws ContractNegotiationAPIException if the agreement is not found
+     * @throws PolicyEnforcementException if the agreement is evaluated as invalid
+     */
+    public void enforceAgreement(String agreementId, boolean skipCount) {
         String tenantId = TenantContextHolder.getTenantId();
         Agreement agreement;
         if (tenantId != null) {
@@ -45,7 +58,9 @@ public class AgreementAPIService {
         //		LocalDateTime agreementStartDate = LocalDateTime.parse(agreement.getTimestamp(), FORMATTER);
         //		agreementStartDate.isBefore(LocalDateTime.now());
         log.debug("Found Agreement with DSP id {}", agreementId);
-        PolicyDecision policyDecision = policyEnforcementPoint.enforcePolicy(agreement, "enforceAgreement");
+        PolicyDecision policyDecision = skipCount
+                ? policyEnforcementPoint.enforcePolicy(agreement, "enforceAgreement", true)
+                : policyEnforcementPoint.enforcePolicy(agreement, "enforceAgreement");
 
         if (policyDecision.isAllowed()) {
             log.info("Agreement is valid");
