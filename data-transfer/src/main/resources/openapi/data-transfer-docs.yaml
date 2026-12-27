@@ -6,9 +6,6 @@ tags:
       from INITIALIZED to REQUESTED to STARTED, may be suspended and restarted, and finishes as COMPLETED or
       TERMINATED. HTTP_PULL gives the consumer a provider artifact endpoint; HTTP_PUSH lets the provider write to
       the consumer's destination using temporary credentials.
-#  FTPClientAPIController:
-#    name: FTP client
-#    description: Request an FTP artifact download using the configured FTP client.
   ProviderDataTransferController:
     name: DSP transfer (provider)
     description: >-
@@ -57,8 +54,8 @@ operations:
     summary: Start a transfer
     description: >-
       Start a transfer process. The provider sends a TransferStartMessage to the consumer; for HTTP_PULL the message
-      includes the provider artifact endpoint (a presigned S3 URL for FILE artifacts or the connector artifact
-      endpoint for EXTERNAL artifacts). A consumer cannot start a transfer that is still REQUESTED. STARTED is
+      includes a presigned S3 URL for the dataset's artifact. A provider HTTP_PULL start is refused with 404 when the
+      dataset has no artifact. A consumer cannot start a transfer that is still REQUESTED. STARTED is
       persisted after the peer acknowledges the message.
   completeTransfer:
     summary: Complete a transfer
@@ -74,8 +71,6 @@ operations:
     description: >-
       Send a TransferTerminationMessage to the counterparty and record TERMINATED after a successful response.
       Temporary HTTP_PUSH bucket credentials are cleaned up after the termination succeeds.
-#  downloadArtifact:
-#    summary: Download an artifact through FTP
   ProviderDataTransferController.getTransferProcessByProviderPid:
     controllerName: ProviderDataTransferController
     methodName: getTransferProcessByProviderPid

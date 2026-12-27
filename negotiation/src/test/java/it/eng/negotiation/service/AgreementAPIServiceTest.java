@@ -105,4 +105,16 @@ class AgreementAPIServiceTest {
 		verify(agreementRepository, never()).findAgreementById(anyString());
 		verifyNoInteractions(policyEnforcementPoint);
 	}
+
+	@Test
+	@DisplayName("Enforce agreement with skipCount=true forwards flag to PolicyEnforcementPoint")
+	public void enforceAgreement_skipCount() {
+		when(agreementRepository.findAgreementById(NegotiationMockObjectUtil.AGREEMENT.getId()))
+				.thenReturn(Optional.of(NegotiationMockObjectUtil.AGREEMENT));
+		when(policyEnforcementPoint.enforcePolicy(NegotiationMockObjectUtil.AGREEMENT, "enforceAgreement", true))
+				.thenReturn(policyDecisionAllowed);
+
+		assertDoesNotThrow(() -> service.enforceAgreement(NegotiationMockObjectUtil.AGREEMENT.getId(), true));
+		verify(policyEnforcementPoint).enforcePolicy(NegotiationMockObjectUtil.AGREEMENT, "enforceAgreement", true);
+	}
 }

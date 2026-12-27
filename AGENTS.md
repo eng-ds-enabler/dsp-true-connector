@@ -75,7 +75,7 @@ CHANGELOG.md                      Version history (DoD requires updating it)
 
 catalog/                          Catalog document processing (DCAT-AP)
 negotiation/                      Contract negotiation state machine
-data-transfer/                    Data transfer lifecycle (HTTPS pull, S3, SFTP)
+data-transfer/                    Data transfer lifecycle (HTTP pull/push over S3)
 tools/                            Shared utilities (audit, properties, serialization)
 connector/                        Application wrapper — entry point, integration tests
 

@@ -290,6 +290,10 @@ public class ContractNegotiationAPIServiceTest {
                 NegotiationSerializer.serializePlainJsonNode(counterOffer));
 
         assertNotNull(result);
+        ArgumentCaptor<JsonNode> requestBodyCaptor = ArgumentCaptor.forClass(JsonNode.class);
+        verify(okHttpRestClient).sendRequestProtocol(any(String.class), requestBodyCaptor.capture(), any(Supplier.class));
+        assertEquals(NegotiationMockObjectUtil.PROVIDER_PID, requestBodyCaptor.getValue().get(DSpaceConstants.PROVIDER_PID).asText());
+        assertFalse(requestBodyCaptor.getValue().has(DSpaceConstants.CALLBACK_ADDRESS));
         verify(offerRepository).save(argCaptorOffer.capture());
         verify(contractNegotiationRepository).save(argCaptorContractNegotiation.capture());
         assertEquals(IConstants.ROLE_CONSUMER, argCaptorContractNegotiation.getValue().getRole());
@@ -498,7 +502,8 @@ public class ContractNegotiationAPIServiceTest {
         when(apiResponse.getData()).thenReturn(NegotiationSerializer.serializeProtocol(NegotiationMockObjectUtil.CONTRACT_NEGOTIATION_OFFERED));
         service.sendContractOfferMessage(mapper.convertValue(map, JsonNode.class));
 
-        verify(contractNegotiationRepository).save(any(ContractNegotiation.class));
+        verify(contractNegotiationRepository).save(argCaptorContractNegotiation.capture());
+        assertEquals(NegotiationMockObjectUtil.FORWARD_TO, argCaptorContractNegotiation.getValue().getCallbackAddress());
     }
 
     @Test

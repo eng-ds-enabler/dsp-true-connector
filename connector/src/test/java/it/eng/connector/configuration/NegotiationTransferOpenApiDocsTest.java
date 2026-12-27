@@ -1,26 +1,18 @@
 package it.eng.connector.configuration;
 
-import it.eng.datatransfer.ftp.rest.api.FTPClientAPIController;
 import it.eng.datatransfer.rest.api.DataTransferAPIController;
 import it.eng.negotiation.rest.api.ContractNegotiationAPIController;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NegotiationTransferOpenApiDocsTest {
@@ -31,7 +23,6 @@ class NegotiationTransferOpenApiDocsTest {
     private static final List<Class<?>> DOCUMENTED_CONTROLLERS = List.of(
             ContractNegotiationAPIController.class,
             DataTransferAPIController.class);
-//            FTPClientAPIController.class);
 
     @Test
     @DisplayName("Negotiation and transfer operations have summaries and descriptions")
@@ -46,21 +37,6 @@ class NegotiationTransferOpenApiDocsTest {
         assertTrue(undocumentedOperations.isEmpty(),
                 () -> "Negotiation and transfer operations are missing OpenAPI documentation: "
                         + String.join("; ", undocumentedOperations));
-    }
-
-    @Test
-    @DisplayName("FTP transfer operation has a brief summary")
-    @Disabled("Disabled - candidate for removal")
-    void ftpOperationHasSummary() {
-        OpenApiDocs documentation = docsLoader().load();
-        List<String> undocumentedOperations = operations(List.of(FTPClientAPIController.class)).stream()
-                .map(operation -> missingDocumentation(operation.controller(), operation.method(),
-                        documentation.operations(), false))
-                .filter(message -> !message.isEmpty())
-                .toList();
-
-        assertTrue(undocumentedOperations.isEmpty(),
-                () -> "FTP operations are missing OpenAPI summaries: " + String.join("; ", undocumentedOperations));
     }
 
     @Test
@@ -82,25 +58,6 @@ class NegotiationTransferOpenApiDocsTest {
                         "offer-counteroffer.plain",
                         "transfer-request.plain")),
                 "OpenAPI request example references must resolve to generated module examples");
-    }
-
-    @Test
-    @DisplayName("FTP controller is documented in exactly one OpenAPI YAML resource")
-    @Disabled("Disabled - candidate for removal")
-    void ftpControllerIsDocumentedExactlyOnce() throws IOException {
-        Resource[] documentationResources = new PathMatchingResourcePatternResolver()
-                .getResources("classpath*:openapi/*-docs.yaml");
-        int ftpTagOccurrences = 0;
-        for (Resource resource : documentationResources) {
-            try (BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
-                ftpTagOccurrences += (int) reader.lines()
-                        .filter(line -> line.equals("  FTPClientAPIController:"))
-                        .count();
-            }
-        }
-
-        assertEquals(1, ftpTagOccurrences, "FTPClientAPIController must have one module-local documentation entry");
     }
 
     private static OpenApiDocsLoader docsLoader() {

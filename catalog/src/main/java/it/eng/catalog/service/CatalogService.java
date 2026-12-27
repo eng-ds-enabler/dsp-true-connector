@@ -7,7 +7,6 @@ import it.eng.catalog.exceptions.ResourceNotFoundAPIException;
 import it.eng.catalog.model.*;
 import it.eng.catalog.repository.CatalogRepository;
 import it.eng.tools.event.AuditEventType;
-import it.eng.tools.model.ArtifactType;
 import it.eng.tools.model.IConstants;
 import it.eng.tools.s3.service.S3ClientService;
 import it.eng.tools.service.AuditEventPublisher;
@@ -71,10 +70,8 @@ public class CatalogService {
         log.info("Catalogs found: {}", allCatalogs.size());
 
         // remove datasets that do not have files in S3
-        // external files can not be checked at the time of writing and will be automatically allowed
         allCatalogs.forEach(catalog -> catalog.getDataset().removeIf(
-                dataset -> dataset.getArtifact().getArtifactType() == ArtifactType.FILE
-                        && !files.contains(dataset.getId())));
+                dataset -> !files.contains(dataset.getId())));
 
         try {
             validateCatalog(allCatalogs);

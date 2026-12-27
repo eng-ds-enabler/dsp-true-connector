@@ -40,12 +40,9 @@ public class Artifact implements Serializable{
 	private ArtifactType artifactType;
     private String filename;
     /**
-     * The value depends on artifact type as following.
-     * file - fileId in database
-     * external - URL of the data
+     * S3 object key of the artifact file; the dataset id.
      */
 	private String value;
-	private String authorization;
 	@JsonProperty(HttpHeaders.CONTENT_TYPE)
 	private String contentType;
 	@CreatedDate
@@ -87,11 +84,6 @@ public class Artifact implements Serializable{
 		
 		public Builder value(String value) {
         	artifact.value = value;
-        	return this;
-        }
-		
-		public Builder authorization(String authorization) {
-        	artifact.authorization = authorization;
         	return this;
         }
 		

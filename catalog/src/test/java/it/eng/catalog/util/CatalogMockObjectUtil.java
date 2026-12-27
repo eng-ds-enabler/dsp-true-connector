@@ -103,13 +103,15 @@ public class CatalogMockObjectUtil {
             .value(new ObjectId().toHexString())
             .build();
 
-    public static final Artifact ARTIFACT_EXTERNAL = Artifact.Builder.newInstance()
-            .artifactType(ArtifactType.EXTERNAL)
+    public static final Artifact ARTIFACT_SECOND_FILE = Artifact.Builder.newInstance()
+            .artifactType(ArtifactType.FILE)
+            .contentType(MediaType.APPLICATION_JSON.getType())
             .createdBy(CREATOR)
             .created(NOW)
             .lastModifiedDate(NOW)
+            .filename("Employees-2.txt")
             .lastModifiedBy(CREATOR)
-            .value("https://example.com/employees")
+            .value(new ObjectId().toHexString())
             .build();
 
     public static final Permission PERMISSION = Permission.Builder.newInstance()

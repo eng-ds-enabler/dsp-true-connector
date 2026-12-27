@@ -150,6 +150,40 @@ public class ContractNegotiationOfferedIT extends BaseIntegrationTest {
 
     @Test
     @WithMockUser(roles = "CONNECTOR")
+    public void createNegotiationWithOffer_consumerCallbackPath_success() throws Exception {
+        Permission permission = Permission.Builder.newInstance()
+                .action(Action.USE)
+                .constraint(Collections.singletonList(NegotiationMockObjectUtil.CONSTRAINT_COUNT_5))
+                .build();
+        String datasetOfferId = dataset.getHasPolicy().stream().findFirst().get().getId();
+        Offer offerRequest = Offer.Builder.newInstance()
+                .id(datasetOfferId)
+                .target(dataset.getId())
+                .assigner(NegotiationMockObjectUtil.ASSIGNER)
+                .permission(Collections.singletonList(permission))
+                .build();
+
+        ContractOfferMessage contractOfferMessage = ContractOfferMessage.Builder.newInstance()
+                .callbackAddress(NegotiationMockObjectUtil.CALLBACK_ADDRESS)
+                .providerPid(NegotiationMockObjectUtil.PROVIDER_PID)
+                .offer(offerRequest)
+                .build();
+
+        ResultActions result = mockMvc.perform(
+                post("/" + TENANT_ID + "/consumer/negotiations/offers")
+                        .content(Objects.requireNonNull(NegotiationSerializer.serializeProtocol(contractOfferMessage)))
+                        .contentType(MediaType.APPLICATION_JSON));
+        result.andExpect(status().isCreated())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON));
+
+        String response = result.andReturn().getResponse().getContentAsString();
+        ContractNegotiation contractNegotiationOffered = NegotiationSerializer.deserializeProtocol(response, ContractNegotiation.class);
+        assertNotNull(contractNegotiationOffered);
+        assertEquals(ContractNegotiationState.OFFERED, contractNegotiationOffered.getState());
+    }
+
+    @Test
+    @WithMockUser(roles = "CONNECTOR")
     public void createNegotiationWithOffer_negotiation_exists() throws Exception {
         // Save an existing negotiation to database first
         ContractNegotiation contractNegotiationOffered = ContractNegotiation.Builder.newInstance()

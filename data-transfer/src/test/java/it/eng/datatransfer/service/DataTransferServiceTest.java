@@ -70,31 +70,6 @@ public class DataTransferServiceTest {
     private ArgumentCaptor<Map<String, Object>> argCaptorAuditEventDetails;
 
     @Test
-    @DisplayName("Data transfer exists and state is started")
-    public void dataTransferExistsAndStarted() {
-        when(transferProcessRepository.findByConsumerPidAndProviderPid(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID))
-                .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));
-        assertTrue(service.isDataTransferStarted(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID));
-    }
-
-    @Test
-    @DisplayName("Data transfer exists and state is not started")
-    public void dataTransferExistsAndNotStarted() {
-        when(transferProcessRepository.findByConsumerPidAndProviderPid(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID))
-                .thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_REQUESTED_PROVIDER));
-        assertFalse(service.isDataTransferStarted(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID));
-    }
-
-    @Test
-    @DisplayName("Data transfer not found")
-    public void dataTransferDoesNotExists() {
-        when(transferProcessRepository.findByConsumerPidAndProviderPid(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID))
-                .thenReturn(Optional.empty());
-        assertThrows(TransferProcessNotFoundException.class,
-                () -> service.isDataTransferStarted(DataTransferMockObjectUtil.CONSUMER_PID, DataTransferMockObjectUtil.PROVIDER_PID));
-    }
-
-    @Test
     @DisplayName("Find TransferProcess by providerPid")
     public void getTransferProcessByProviderPid() {
         when(transferProcessRepository.findByProviderPid(DataTransferMockObjectUtil.PROVIDER_PID)).thenReturn(Optional.of(DataTransferMockObjectUtil.TRANSFER_PROCESS_STARTED));

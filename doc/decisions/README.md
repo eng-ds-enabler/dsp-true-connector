@@ -15,6 +15,7 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-ARC-007](architecture/D-ARC-007-dcp-participant-context.md) | DCP participant context: one identity, route, key set and data partition per participant | Accepted | Architecture |
 | [D-ARC-008](architecture/D-ARC-008-endpoint-zone-security.md) | Endpoint zone security: one chain, one token type and one verifier per URL zone, deny by default | Accepted | Architecture |
 | [D-ARC-009](architecture/D-ARC-009-standalone-dcp-issuer-single-participant.md) | Standalone DCP Issuer uses one participant identity | Accepted | Architecture |
+| [D-ARC-010](architecture/D-ARC-010-s3-only-artifact-storage-and-transfer.md) | S3 is the only artifact storage and transfer path | Accepted | Architecture |
 | [D-TEC-001](technical/D-TEC-001-mongodb-persistence.md)                  | MongoDB as the persistence layer | Accepted | Technical |
 | [D-TEC-002](technical/D-TEC-002-testcontainers-integration-testing.md)   | Testcontainers for integration testing | Accepted | Technical |
 | [D-TEC-003](technical/D-TEC-003-async-s3-multipart-upload.md)            | Asynchronous parallel S3 multipart upload | Accepted | Technical |
@@ -25,6 +26,7 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-008](technical/D-TEC-008-rustfs-s3-storage-backend.md)           | RustFS as the self-hosted S3 storage backend | Accepted | Technical |
 | [D-TEC-009](technical/D-TEC-009-dashboard-metrics-api.md)                | Tenant-aware dashboard metrics API | Accepted | Technical |
 | [D-TEC-010](technical/D-TEC-010-springdoc-openapi-documentation.md)      | Property-gated springdoc OpenAPI documentation | Accepted | Technical |
+| [D-TEC-011](technical/D-TEC-011-dsp-counteroffer-and-provider-initiated-negotiation-callback.md) | Counter-offer `ContractRequestMessage` compliance and provider-initiated negotiation callback routing | Accepted | Technical |
 | [D-TEC-011](technical/D-TEC-011-per-run-ci-image-tags.md)               | Per-run image tags for integration test runs | Superseded | Technical |
 | [D-TEC-012](technical/D-TEC-012-publish-test-tag-after-green-run.md)    | Move the `test` image tag only after a green integration test run | Accepted | Technical |
 | [D-TEC-013](technical/D-TEC-013-issuer-admin-api-http-basic.md)       | HTTP Basic with configured users for the Issuer administration API | Accepted | Technical |

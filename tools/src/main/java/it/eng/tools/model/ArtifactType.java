@@ -2,8 +2,7 @@ package it.eng.tools.model;
 
 public enum ArtifactType {
 	
-	FILE("file"), 
-	EXTERNAL("external");
+	FILE("file");
 
 	private final String type;
 

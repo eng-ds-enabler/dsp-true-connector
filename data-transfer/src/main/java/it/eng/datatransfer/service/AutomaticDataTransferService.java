@@ -1,5 +1,6 @@
 package it.eng.datatransfer.service;
 
+import it.eng.datatransfer.exceptions.TransferPolicyDeniedException;
 import it.eng.datatransfer.model.DataTransferFormat;
 import it.eng.datatransfer.model.TransferProcess;
 import it.eng.datatransfer.model.TransferState;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 
 @Service
@@ -57,6 +59,7 @@ public class AutomaticDataTransferService {
             // TransferCompletionMessage. This is done by chaining processDownload here.
             TransferProcess tpAfterStart = transferProcessRepository.findById(id).orElse(null);
             if (tpAfterStart != null
+                    && TransferState.STARTED.equals(tpAfterStart.getState())
                     && DataTransferFormat.HTTP_PUSH.format().equals(tpAfterStart.getFormat())
                     && IConstants.ROLE_PROVIDER.equals(tpAfterStart.getRole())) {
                 log.info("HTTP_PUSH provider: chaining processDownload for TransferProcess {}", id);
@@ -102,6 +105,12 @@ public class AutomaticDataTransferService {
             log.info("Auto transfer phase [{}] succeeded for TransferProcess {} (attempt {}/{})",
                     phase, id, attemptNumber, totalAttempts);
         } catch (Exception e) {
+            Throwable cause = (e instanceof CompletionException && e.getCause() != null) ? e.getCause() : e;
+            if (cause instanceof TransferPolicyDeniedException && IConstants.ROLE_PROVIDER.equals(tp.getRole())) {
+                log.warn("Auto transfer phase [{}] terminated immediately due to policy denial for TransferProcess {}: {}",
+                        phase, id, cause.getMessage());
+                return;
+            }
             int nextRetryCount = retryCount + 1;
             log.warn("Auto transfer phase [{}] failed for TransferProcess {} (attempt {}/{}): {}",
                     phase, id, attemptNumber, totalAttempts, e.getMessage());

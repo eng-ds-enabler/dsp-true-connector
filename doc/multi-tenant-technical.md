@@ -283,7 +283,6 @@ All tenant lifecycle operations produce `AuditEvent` records with the following 
 
 | Item | Status | Notes |
 |------|--------|-------|
-| `EndpointAvailableFilter` (artifact access) | Deferred (Phase 5) | Uses non-tenant fallback queries for `isAgreementValid` / `isDataTransferStarted` |
 | `DataTransferProperties.consumerCallbackAddress()` | Deferred (Phase 5) | Static property; per-tenant callback address requires Phase 5 |
 | `ContractNegotiationProperties.connectorId()` | Deferred (Phase 5) | Hardcoded; per-tenant connector ID requires Phase 5 |
 | S3 storage isolation | Deferred (Phase 6) | Team decision needed on separate bucket vs. key prefix |

@@ -29,7 +29,7 @@ Multi-module Maven project. Each protocol concern lives in its own module; `conn
 |---|---|---|
 | `catalog` | DCAT-AP catalog documents, datasets, distributions, artifact storage | [catalog.md](../catalog/doc/catalog.md), [artifact-upload.md](../catalog/doc/artifact-upload.md) |
 | `negotiation` | Contract negotiation state machine, ODRL policy enforcement, agreements | [policy_enforcement.md](../negotiation/doc/policy_enforcement.md), [model.md](../negotiation/doc/model.md) |
-| `data-transfer` | Transfer process lifecycle, transfer channels (HTTPS pull, S3, SFTP) | [data-transfer.md](../data-transfer/doc/data-transfer.md), [sftp.md](../data-transfer/doc/sftp.md) |
+| `data-transfer` | Transfer process lifecycle, HTTP-PULL and HTTP-PUSH transfers over S3 | [data-transfer.md](../data-transfer/doc/data-transfer.md) |
 | `tools` | Audit events, database-backed application properties, shared serialization | [generic_filtering.md](../tools/doc/generic_filtering.md), [application_property.md](../tools/doc/application_property.md) |
 | `connector` | Spring Boot application, user/role management, agreement scheduler, all integration tests | [users.md](../connector/documentation/users.md), [negotiation.md](../connector/documentation/negotiation.md), [transfer.md](../connector/documentation/transfer.md) |
 

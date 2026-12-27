@@ -2,29 +2,27 @@ package it.eng.datatransfer.event;
 
 import it.eng.datatransfer.model.*;
 import it.eng.datatransfer.repository.TransferProcessRepository;
-import it.eng.datatransfer.repository.TransferRequestMessageRepository;
 import it.eng.tools.event.datatransfer.InitializeTransferProcess;
 import it.eng.tools.model.IConstants;
-import it.eng.tools.service.AuditEventPublisher;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.Optional;
 
 @Component
 @Slf4j
 public class DataTransferEventListener {
 
-    private final AuditEventPublisher publisher;
-    private final TransferRequestMessageRepository transferRequestMessageRepository;
     private final TransferProcessRepository transferProcessRepository;
 
-    public DataTransferEventListener(AuditEventPublisher publisher, TransferRequestMessageRepository transferRequestMessageRepository, TransferProcessRepository transferProcessRepository) {
+    /**
+     * Creates the listener.
+     *
+     * @param transferProcessRepository repository used to persist initialized transfer processes
+     */
+    public DataTransferEventListener(TransferProcessRepository transferProcessRepository) {
         super();
-        this.publisher = publisher;
-        this.transferRequestMessageRepository = transferRequestMessageRepository;
         this.transferProcessRepository = transferProcessRepository;
     }
 
@@ -58,32 +56,34 @@ public class DataTransferEventListener {
                 transferProcessEvent.getNewTransferProcess().getState());
     }
 
+    /**
+     * Logs a received transfer start message.
+     *
+     * @param transferStartMessage the received start message
+     */
     @EventListener
     public void handleTransferStartMessage(TransferStartMessage transferStartMessage) {
         log.info("Transfer Start message event received");
-        Optional<TransferRequestMessage> transferRequestMessage = transferRequestMessageRepository.findByConsumerPid(transferStartMessage.getConsumerPid());
-        if (transferRequestMessage.isPresent() && transferRequestMessage.get().getFormat().equals(DataTransferFormat.SFTP.name())) {
-            log.info("Publishing event to start SFTP server...");
-            publisher.publishEvent(new StartFTPServerEvent());
-        }
     }
 
+    /**
+     * Logs a received transfer suspension message.
+     *
+     * @param transferSuspensionMessage the received suspension message
+     */
     @EventListener
     public void handleTransferSuspensionMessage(TransferSuspensionMessage transferSuspensionMessage) {
         log.info("Suspending transfer with code {} and reason {}", transferSuspensionMessage.getCode(), transferSuspensionMessage.getReason());
-        Optional<TransferRequestMessage> transferRequestMessage = transferRequestMessageRepository.findByConsumerPid(transferSuspensionMessage.getConsumerPid());
-        if (transferRequestMessage.isPresent() && transferRequestMessage.get().getFormat().equals(DataTransferFormat.SFTP.name())) {
-            publisher.publishEvent(new StopFTPServerEvent());
-        }
     }
 
+    /**
+     * Logs a received transfer completion message.
+     *
+     * @param transferCompletionMessage the received completion message
+     */
     @EventListener
     public void handleTransferCompletionMessage(TransferCompletionMessage transferCompletionMessage) {
         log.info("Completeing transfer with consumerPid {} and providerPid {}", transferCompletionMessage.getConsumerPid(), transferCompletionMessage.getProviderPid());
-        Optional<TransferRequestMessage> transferRequestMessage = transferRequestMessageRepository.findByConsumerPid(transferCompletionMessage.getConsumerPid());
-        if (transferRequestMessage.isPresent() && transferRequestMessage.get().getFormat().equals(DataTransferFormat.SFTP.name())) {
-            publisher.publishEvent(new StopFTPServerEvent());
-        }
     }
 
     @EventListener

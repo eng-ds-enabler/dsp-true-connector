@@ -85,71 +85,57 @@ public class ArtifactService {
         return artifactRepository.findAll();
     }
 
-    public Artifact uploadArtifact(String fileId, MultipartFile file, String externalURL, String authorization) {
-        Artifact artifact;
-        if (file != null) {
-            storeFile(fileId, file);
-            artifact = Artifact.Builder.newInstance()
-                    .artifactType(ArtifactType.FILE)
-                    .value(fileId)
-                    .contentType(file.getContentType())
-                    .filename(file.getOriginalFilename())
-                    .build();
-        } else if (externalURL != null) {
-            artifact = Artifact.Builder.newInstance()
-                    .artifactType(ArtifactType.EXTERNAL)
-                    .authorization(authorization)
-                    .value(externalURL)
-                    .build();
-        } else {
+    /**
+     * Uploads a file to the tenant's S3 bucket and stores the matching FILE artifact.
+     *
+     * @param fileId S3 object key for the file; the dataset id
+     * @param file   the file to upload
+     * @return the stored artifact
+     * @throws CatalogErrorAPIException if no file is given or the upload fails
+     */
+    public Artifact uploadArtifact(String fileId, MultipartFile file) {
+        if (file == null) {
             log.warn("Artifact and file not found");
             throw new CatalogErrorAPIException("Artifact and file not found");
         }
-        artifact = artifactRepository.save(artifact);
-        log.info("Inserted Artifact {}", artifact.getFilename() != null ? artifact.getFilename() : artifact.getValue());
+        storeFile(fileId, file);
+        Artifact artifact = artifactRepository.save(Artifact.Builder.newInstance()
+                .artifactType(ArtifactType.FILE)
+                .value(fileId)
+                .contentType(file.getContentType())
+                .filename(file.getOriginalFilename())
+                .build());
+        log.info("Inserted Artifact {}", artifact.getFilename());
         auditEventPublisher.publishEvent(
                 AuditEventType.ARTIFACT_UPLOADED, "Artifact uploaded", Map.of("artifactId", artifact.getId()));
         return artifact;
     }
 
-    public void deleteArtifactAfterDatasetUpdate(Artifact oldArtifact, Artifact newArtifact) {
+    /**
+     * Deletes the artifact document that a dataset update replaced.
+     *
+     * <p>The S3 object is not deleted: its key is the dataset id, so it already holds the replacement file.
+     *
+     * @param oldArtifact the replaced artifact
+     */
+    public void deleteArtifactAfterDatasetUpdate(Artifact oldArtifact) {
         log.info("Deleting artifact {}", oldArtifact.getId());
-        switch (newArtifact.getArtifactType()) {
-            case EXTERNAL: {
-                try {
-                    s3ClientService.deleteFile(tenantBucketResolver.resolveBucketName(), oldArtifact.getValue());
-                } catch (Exception e) {
-                    log.warn("Error while deleting file from S3: {}", e.getMessage());
-                }
-                break;
-            }
-            case FILE: {
-                break;
-            }
-            default:
-                break;
-        }
         artifactRepository.delete(oldArtifact);
         auditEventPublisher.publishEvent(
                 AuditEventType.ARTIFACT_DELETED, "Artifact deleted", Map.of("artifactId", oldArtifact.getId()));
     }
 
+    /**
+     * Deletes the artifact and, on a best-effort basis, its S3 object.
+     *
+     * @param artifact the artifact to delete
+     */
     public void deleteArtifact(Artifact artifact) {
         log.info("Deleting artifact {}", artifact.getId());
-        switch (artifact.getArtifactType()) {
-            case EXTERNAL: {
-                break;
-            }
-            case FILE: {
-                try {
-                    s3ClientService.deleteFile(tenantBucketResolver.resolveBucketName(), artifact.getValue());
-                } catch (Exception e) {
-                    log.warn("Error while deleting file from S3: {}", e.getMessage());
-                }
-                break;
-            }
-            default:
-                break;
+        try {
+            s3ClientService.deleteFile(tenantBucketResolver.resolveBucketName(), artifact.getValue());
+        } catch (Exception e) {
+            log.warn("Error while deleting file from S3: {}", e.getMessage());
         }
         artifactRepository.delete(artifact);
         auditEventPublisher.publishEvent(

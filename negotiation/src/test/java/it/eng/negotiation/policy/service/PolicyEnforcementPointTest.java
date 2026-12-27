@@ -167,4 +167,24 @@ class PolicyEnforcementPointTest {
                 auditEvent.getDescription());
     }
 
+    @Test
+    void enforcePolicy_skipCount_forwardsToPdp() {
+        Agreement agreement = NegotiationMockObjectUtil.AGREEMENT;
+        when(contractNegotiationRepository.findByAgreement(any()))
+                .thenReturn(Optional.of(NegotiationMockObjectUtil.CONTRACT_NEGOTIATION_FINALIZED));
+        when(usageControlProperties.usageControlEnabled()).thenReturn(true);
+        when(policyInformationPoint.getAllAttributes(any())).thenReturn(Map.of("key", "value"));
+        when(policyDecisionPoint.evaluate(any(), eq(agreement), eq(true)))
+                .thenReturn(PolicyDecision.Builder.newInstance()
+                        .message("All policies passed")
+                        .allowed(true)
+                        .build());
+
+        PolicyDecision policyDecision = policyEnforcementPoint.enforcePolicy(agreement, "enforceAgreement", true);
+
+        assertNotNull(policyDecision);
+        assertTrue(policyDecision.isAllowed());
+        verify(policyDecisionPoint).evaluate(any(), eq(agreement), eq(true));
+    }
+
 }

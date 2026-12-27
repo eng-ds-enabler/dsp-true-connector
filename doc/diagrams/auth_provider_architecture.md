@@ -646,4 +646,4 @@ Matched endpoints are open — `permitAll()`; unmatched paths are denied. **Do n
 ---
 
 *For full authentication documentation see [doc/security.md](../security.md) and
-[KEYCLOAK_INTEGRATION_COMPLETE_SUMMARY.md](../../KEYCLOAK_INTEGRATION_COMPLETE_SUMMARY.md).*
+[doc/keycloak-authentication-internals.md](../keycloak-authentication-internals.md).*
