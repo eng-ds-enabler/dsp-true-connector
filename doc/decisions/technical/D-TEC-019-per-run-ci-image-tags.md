@@ -1,4 +1,4 @@
-# D-TEC-011 — Per-run image tags for integration test runs
+# D-TEC-019 — Per-run image tags for integration test runs
 
 ## Metadata
 - Status: Superseded

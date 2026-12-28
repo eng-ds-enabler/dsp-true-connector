@@ -27,7 +27,6 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-009](technical/D-TEC-009-dashboard-metrics-api.md)                | Tenant-aware dashboard metrics API | Accepted | Technical |
 | [D-TEC-010](technical/D-TEC-010-springdoc-openapi-documentation.md)      | Property-gated springdoc OpenAPI documentation | Accepted | Technical |
 | [D-TEC-011](technical/D-TEC-011-dsp-counteroffer-and-provider-initiated-negotiation-callback.md) | Counter-offer `ContractRequestMessage` compliance and provider-initiated negotiation callback routing | Accepted | Technical |
-| [D-TEC-011](technical/D-TEC-011-per-run-ci-image-tags.md)               | Per-run image tags for integration test runs | Superseded | Technical |
 | [D-TEC-012](technical/D-TEC-012-publish-test-tag-after-green-run.md)    | Move the `test` image tag only after a green integration test run | Accepted | Technical |
 | [D-TEC-013](technical/D-TEC-013-issuer-admin-api-http-basic.md)       | HTTP Basic with configured users for the Issuer administration API | Accepted | Technical |
 | [D-TEC-014](technical/D-TEC-014-credential-service-access-token-format.md) | Credential Service access tokens are holder-signed JWTs bound to the Verifier | Accepted | Technical |
@@ -36,6 +35,7 @@ This directory captures architecturally significant decisions: choices that shap
 | [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
 | [D-TEC-017](../../dcp/doc/decisions/D-TEC-017-fixed-mode-root-did-compatibility.md) | Fixed-mode root DID compatibility for path DIDs | Accepted | Technical |
 | [D-TEC-018](technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md) | No upgrade migration for the switch to tenant DCP identities | Accepted | Technical |
+| [D-TEC-019](technical/D-TEC-019-per-run-ci-image-tags.md)               | Per-run image tags for integration test runs | Superseded | Technical |
 
 ## Structure
 
