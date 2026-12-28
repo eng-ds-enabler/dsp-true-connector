@@ -8,10 +8,6 @@ permissions:
   contents: read
   packages: read
 
-permissions:
-  contents: read
-  packages: read
-
 jobs:
   build-and-push-image:
     runs-on: ubuntu-latest

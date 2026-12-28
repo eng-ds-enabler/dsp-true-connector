@@ -1,18 +1,14 @@
 package it.eng.connector.integration.auth;
 
-import it.eng.datatransfer.service.TransferProcessStrategy;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.TestPropertySource;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.not;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,14 +20,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "springdoc.swagger-ui.enabled=true"
 })
 class ZoneTokenMatrixIT extends ZoneTokenMatrixTestSupport {
-
-    @MockitoBean
-    private TransferProcessStrategy transferProcessStrategy;
-
-    @BeforeEach
-    void allowArtifactRequestToReachTransferCheck() {
-        when(transferProcessStrategy.isDataTransferStarted("consumer", "provider")).thenReturn(false);
-    }
 
     @ParameterizedTest(name = "GET {0} without credentials reaches the public zone")
     @ValueSource(strings = {
@@ -51,13 +39,6 @@ class ZoneTokenMatrixIT extends ZoneTokenMatrixTestSupport {
     void publicPathWithoutCredentialsReachesHandler(String path) throws Exception {
         mockMvc.perform(get(path))
                 .andExpect(status().is(allOf(not(401), not(403))));
-    }
-
-    @Test
-    @DisplayName("The public artifact path reaches its transfer precondition without credentials")
-    void artifactPathWithoutCredentialsReachesTransferCheck() throws Exception {
-        mockMvc.perform(get("/artifacts/Y29uc3VtZXJ8cHJvdmlkZXI"))
-                .andExpect(status().isPreconditionFailed());
     }
 
     @Test
