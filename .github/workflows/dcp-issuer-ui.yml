@@ -82,23 +82,19 @@ jobs:
         run: |
           mkdir -p /tmp/dcp-issuer-static/ui
           cp -r dcp/dcp-issuer/frontend/dist/dcp-issuer-ui/browser/* /tmp/dcp-issuer-static/ui/
-          JAR_PATH="$(pwd)/dcp/dcp-issuer/target/dcp-issuer-exec.jar"
-          RES_DIR="$(pwd)/dcp/dcp-issuer/src/main/resources"
-          (
-            cd "${RES_DIR}"
-            nohup java -jar "${JAR_PATH}" \
-              --spring.config.additional-location="file:${RES_DIR}/" \
-              --dcp.keystore.path="file:${RES_DIR}/eckey-issuer.p12" \
-              --spring.ssl.bundle.jks.connector.keystore.location="file:${RES_DIR}/dcp-issuer.p12" \
-              --spring.ssl.bundle.jks.connector.truststore.location="file:${RES_DIR}/dsp-truststore.p12" \
-              --dcp.security.ui.enabled=true \
-              --spring.web.resources.static-locations=file:/tmp/dcp-issuer-static/,classpath:/static/ \
-              --dcp.admin.users[0].username="${ISSUER_ADMIN_USERNAME}" \
-              --dcp.admin.users[0].password="{noop}${ISSUER_ADMIN_PASSWORD}" \
-              --dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN \
-              > /tmp/dcp-issuer.log 2>&1 &
-            echo $! > /tmp/dcp-issuer.pid
-          )
+          cp dcp/dcp-issuer/src/main/resources/credential-metadata-configuration.properties dcp/dcp-issuer/target/
+          nohup java -jar dcp/dcp-issuer/target/dcp-issuer-exec.jar \
+            --spring.config.additional-location=file:dcp/dcp-issuer/src/main/resources/ \
+            --dcp.keystore.path=file:dcp/dcp-issuer/src/main/resources/eckey-issuer.p12 \
+            --spring.ssl.bundle.jks.connector.keystore.location=file:dcp/dcp-issuer/src/main/resources/dcp-issuer.p12 \
+            --spring.ssl.bundle.jks.connector.truststore.location=file:dcp/dcp-issuer/src/main/resources/dsp-truststore.p12 \
+            --dcp.security.ui.enabled=true \
+            --spring.web.resources.static-locations=file:/tmp/dcp-issuer-static/,classpath:/static/ \
+            --dcp.admin.users[0].username="${ISSUER_ADMIN_USERNAME}" \
+            --dcp.admin.users[0].password="{noop}${ISSUER_ADMIN_PASSWORD}" \
+            --dcp.admin.users[0].authorities[0]=DCP_ISSUER_ADMIN \
+            > /tmp/dcp-issuer.log 2>&1 &
+          echo $! > /tmp/dcp-issuer.pid
 
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8084/actuator/health > /dev/null; then
