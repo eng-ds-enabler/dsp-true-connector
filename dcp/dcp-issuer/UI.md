@@ -221,3 +221,66 @@ Operation and schema descriptions live in `dcp/dcp-issuer/src/main/resources/ope
 | `/ui/status-lists` | Status Lists overview (`GET /api/issuer/status-lists`) |
 | `/ui/status-lists/:listId` | Status List details and irreversible credential entry revocation |
 | `/ui/audit` | Audit Trail with event type filtering (`GET /api/issuer/audit`) |
+
+---
+
+## 7. Seeding & Requesting Sample Credentials
+
+### Automatic Seeding in Docker Compose
+
+`dcp/dcp-issuer/docker-compose.yml` mounts `dcp/dcp-issuer/docker/mongo-init-seed.js` into `/docker-entrypoint-initdb.d/`, which automatically inserts two sample credential requests (`req-demo-001` as `RECEIVED` and `req-demo-002` as `REJECTED`) when MongoDB initializes a fresh volume.
+
+To reset and re-seed from scratch:
+
+```bash
+cd dcp/dcp-issuer
+docker compose down -v
+docker compose up -d
+```
+
+### Manual Seeding via `mongosh`
+
+If MongoDB already has an existing volume, you can insert a sample request manually:
+
+```bash
+docker exec -i dcp-issuer-mongodb mongosh issuer_db --eval '
+db.credential_requests.insertOne({
+  _id: "req-demo-003",
+  participantContextId: "Engineering-Issuer",
+  issuerPid: "req-demo-003",
+  holderPid: "holder-pid-003",
+  holderDid: "did:web:localhost%3A8080:connector-a",
+  credentialIds: [
+    "urn:uuid:550e8400-e29b-41d4-a716-446655440000",
+    "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7"
+  ],
+  status: "RECEIVED",
+  createdAt: new Date()
+});
+'
+```
+
+Verify via admin API:
+
+```bash
+curl -s -u issuer-admin:admin http://localhost:8084/api/issuer/requests
+```
+
+### Protocol `curl` Request (With a Holder Self-Issued ID Token)
+
+`POST /issuer/credentials` validates a signed Self-Issued ID Token against the Holder's resolvable `did:web` document:
+
+```bash
+curl -i -X POST http://localhost:8084/issuer/credentials \
+  -H "Authorization: Bearer <SELF_ISSUED_ID_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "@context": ["https://w3id.org/dspace-dcp/v1.0/dcp.jsonld"],
+    "type": "CredentialRequestMessage",
+    "holderPid": "holder-pid-001",
+    "credentials": [
+      { "id": "urn:uuid:550e8400-e29b-41d4-a716-446655440000" },
+      { "id": "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7" }
+    ]
+  }'
+```

@@ -57,6 +57,7 @@ services:
     volumes:
       - mongodb-data:/data/db
       - mongodb-config:/data/configdb
+      - ./docker/mongo-init-seed.js:/docker-entrypoint-initdb.d/01-seed-demo-requests.js:ro
     networks:
       - dcp-network
     restart: unless-stopped
