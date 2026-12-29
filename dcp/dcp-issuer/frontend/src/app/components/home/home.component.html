@@ -1,0 +1,27 @@
+<mat-toolbar color="primary" class="app-toolbar">
+  <span class="brand-title">DCP Issuer</span>
+  <span class="spacer"></span>
+  <span *ngIf="userProfile" class="user-badge" data-testid="logged-in-user">
+    {{ userProfile.username }}
+  </span>
+  <button
+    mat-stroked-button
+    type="button"
+    class="logout-button"
+    data-testid="logout-btn"
+    (click)="logout()"
+  >
+    Logout
+  </button>
+</mat-toolbar>
+
+<main class="home-container">
+  <mat-card class="welcome-card">
+    <mat-card-content>
+      <h1 data-testid="welcome-heading">Hello world Issuer</h1>
+      <p class="welcome-subtitle">
+        Signed in as <strong>{{ userProfile?.username }}</strong>.
+      </p>
+    </mat-card-content>
+  </mat-card>
+</main>

@@ -88,6 +88,12 @@ public class DcpDefaultSecurityConfiguration {
 
     private static final String ADMINISTRATION_NAMESPACE = "/api/**";
 
+    private static final String X_REQUESTED_WITH_HEADER = "X-Requested-With";
+
+    private static final String XML_HTTP_REQUEST = "XMLHttpRequest";
+
+    private static final List<String> UI_PUBLIC_PATTERNS = List.of("/", "/ui", "/ui/**");
+
     /**
      * Password encoder of the administration users, accepting every {@code DelegatingPasswordEncoder} format.
      *
@@ -149,12 +155,14 @@ public class DcpDefaultSecurityConfiguration {
      *
      * @param http the HTTP security builder
      * @param properties the DCP properties holding the base paths
+     * @param securityProperties the switches of the default chains
      * @return the public filter chain
      * @throws Exception when the chain cannot be built
      */
     @Bean
     @Order(1)
-    public SecurityFilterChain dcpPublicSecurityFilterChain(HttpSecurity http, DcpProperties properties)
+    public SecurityFilterChain dcpPublicSecurityFilterChain(HttpSecurity http, DcpProperties properties,
+                                                            DcpSecurityProperties securityProperties)
             throws Exception {
         List<String> patterns = new ArrayList<>(DcpEndpointGroups.from(properties).publicPaths());
         patterns.add(HEALTH_PATH);
@@ -168,6 +176,12 @@ public class DcpDefaultSecurityConfiguration {
                     : pathMatcher(pattern));
         }
         matchers.add(didDocumentRequestMatcher());
+        if (securityProperties.getUi().isEnabled()) {
+            for (String uiPattern : UI_PUBLIC_PATTERNS) {
+                matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, uiPattern));
+                matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.HEAD, uiPattern));
+            }
+        }
 
         applyStatelessDefaults(http.securityMatcher(new OrRequestMatcher(matchers))
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
@@ -202,9 +216,17 @@ public class DcpDefaultSecurityConfiguration {
         authenticationManager.setAuthenticationEventPublisher(
                 new DefaultAuthenticationEventPublisher(applicationEventPublisher));
 
-        BasicAuthenticationEntryPoint entryPoint = new BasicAuthenticationEntryPoint();
-        entryPoint.setRealmName(BASIC_REALM);
-        entryPoint.afterPropertiesSet();
+        BasicAuthenticationEntryPoint basicEntryPoint = new BasicAuthenticationEntryPoint();
+        basicEntryPoint.setRealmName(BASIC_REALM);
+        basicEntryPoint.afterPropertiesSet();
+        AuthenticationEntryPoint xhrEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
+        AuthenticationEntryPoint entryPoint = (request, response, authException) -> {
+            if (XML_HTTP_REQUEST.equalsIgnoreCase(request.getHeader(X_REQUESTED_WITH_HEADER))) {
+                xhrEntryPoint.commence(request, response, authException);
+            } else {
+                basicEntryPoint.commence(request, response, authException);
+            }
+        };
 
         http.securityMatcher(new OrRequestMatcher(pathMatchers(groups.administrationPaths())))
                 .authenticationManager(authenticationManager)

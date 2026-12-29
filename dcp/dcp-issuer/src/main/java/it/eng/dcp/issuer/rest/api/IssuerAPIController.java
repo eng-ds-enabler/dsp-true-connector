@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +24,30 @@ public class IssuerAPIController {
 
     public IssuerAPIController(IssuerAPIService issuerAPIService) {
         this.issuerAPIService = issuerAPIService;
+    }
+
+    /**
+     * Returns the authenticated administrator profile for UI login verification.
+     *
+     * @param authentication the authenticated Spring Security principal
+     * @return 200 with username and sorted granted authorities
+     */
+    @GetMapping(path = "/auth/me")
+    public ResponseEntity<AdminUserProfile> currentUser(Authentication authentication) {
+        List<String> authorities = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .sorted()
+                .toList();
+        return ResponseEntity.ok(new AdminUserProfile(authentication.getName(), authorities));
+    }
+
+    /**
+     * Authenticated administrator profile returned by {@code GET /api/issuer/auth/me}.
+     *
+     * @param username the authenticated username
+     * @param authorities the sorted granted authority names
+     */
+    public record AdminUserProfile(String username, List<String> authorities) {
     }
 
     /**

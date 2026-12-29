@@ -13,6 +13,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -37,6 +39,22 @@ class IssuerAPIControllerTest {
 
     @InjectMocks
     private IssuerAPIController controller;
+
+    @Test
+    @DisplayName("Current user returns authenticated username and sorted authorities")
+    void currentUser_authenticated_returnsProfile() {
+        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                "issuer-admin",
+                "n/a",
+                List.of(new SimpleGrantedAuthority("ROLE_USER"), new SimpleGrantedAuthority("DCP_ISSUER_ADMIN")));
+
+        ResponseEntity<IssuerAPIController.AdminUserProfile> response = controller.currentUser(authentication);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(
+                new IssuerAPIController.AdminUserProfile("issuer-admin", List.of("DCP_ISSUER_ADMIN", "ROLE_USER")),
+                response.getBody());
+    }
 
     @Test
     @DisplayName("Approval success is serialized as JSON")
