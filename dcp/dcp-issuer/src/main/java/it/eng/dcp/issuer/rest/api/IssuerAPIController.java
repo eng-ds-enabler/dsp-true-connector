@@ -1,5 +1,7 @@
 package it.eng.dcp.issuer.rest.api;
 
+import it.eng.dcp.common.model.CredentialRequest;
+import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.api.IssuerAPIService;
@@ -11,9 +13,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 
 @RestController
 @RequestMapping(path = "/api/issuer", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -48,6 +53,84 @@ public class IssuerAPIController {
      * @param authorities the sorted granted authority names
      */
     public record AdminUserProfile(String username, List<String> authorities) {
+    }
+
+    /**
+     * Lists credential requests for administration, optionally filtered by status.
+     *
+     * @param status optional status filter ({@code PENDING}, {@code RECEIVED}, {@code ISSUED}, {@code REJECTED})
+     * @return 200 with credential requests ordered newest first, or 400 when status is invalid
+     */
+    @GetMapping(path = "/requests")
+    public ResponseEntity<?> listRequests(@RequestParam(name = "status", required = false) String status) {
+        Optional<CredentialStatus> statusFilter;
+        if (status == null || status.isBlank()) {
+            statusFilter = Optional.empty();
+        } else {
+            try {
+                statusFilter = Optional.of(CredentialStatus.valueOf(status.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                log.warn("Invalid credential request status filter: {}", status);
+                return error(HttpStatus.BAD_REQUEST);
+            }
+        }
+        List<CredentialRequestResponse> requests = issuerAPIService.listCredentialRequests(statusFilter).stream()
+                .map(CredentialRequestResponse::from)
+                .toList();
+        return ResponseEntity.ok(requests);
+    }
+
+    /**
+     * Returns full administrative details for a single credential request.
+     *
+     * @param requestId the issuerPid identifier of the credential request
+     * @return 200 with the request details, or 404 when no matching request exists
+     */
+    @GetMapping(path = "/requests/{requestId}")
+    public ResponseEntity<?> getRequestById(@PathVariable String requestId) {
+        return issuerAPIService.getCredentialRequest(requestId)
+                .map(CredentialRequestResponse::from)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> error(HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * Administrative view of a credential request returned by {@code GET /api/issuer/requests} and
+     * {@code GET /api/issuer/requests/{requestId}}.
+     *
+     * @param issuerPid Issuer-assigned request identifier
+     * @param holderPid Holder-assigned correlation identifier
+     * @param holderDid Decentralized Identifier of the requesting holder
+     * @param credentialIds Requested credential object IDs
+     * @param status Current lifecycle status of the request
+     * @param rejectionReason Reason recorded if the request was rejected
+     * @param createdAt Timestamp when the request was received
+     */
+    public record CredentialRequestResponse(
+            String issuerPid,
+            String holderPid,
+            String holderDid,
+            List<String> credentialIds,
+            String status,
+            String rejectionReason,
+            Instant createdAt) {
+
+        /**
+         * Maps a persisted {@link CredentialRequest} to its administrative response DTO.
+         *
+         * @param request the persisted credential request
+         * @return the administrative response DTO
+         */
+        public static CredentialRequestResponse from(CredentialRequest request) {
+            return new CredentialRequestResponse(
+                    request.getIssuerPid(),
+                    request.getHolderPid(),
+                    request.getHolderDid(),
+                    request.getCredentialIds() != null ? List.copyOf(request.getCredentialIds()) : List.of(),
+                    request.getStatus() != null ? request.getStatus().name() : null,
+                    request.getRejectionReason(),
+                    request.getCreatedAt());
+        }
     }
 
     /**

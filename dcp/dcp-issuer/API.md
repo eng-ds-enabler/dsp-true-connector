@@ -44,6 +44,8 @@ DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known
 | `/issuer/requests/{id}` | GET | Yes | Get request status |
 | `/issuer/status/{listId}` | GET | No | Get the signed status list credential (DCP §6.10) |
 | `/api/issuer/auth/me` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | Verify admin credentials and return authenticated profile |
+| `/api/issuer/requests` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | List credential requests (optional `?status=` filter) |
+| `/api/issuer/requests/{id}` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | Get credential request details |
 | `/api/issuer/requests/{id}/approve` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Approve request (local admin API) |
 | `/api/issuer/requests/{id}/reject` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Reject request (local admin API) |
 | `/api/issuer/status-lists/{listId}/entries/{index}/revoke` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Revoke a credential (local admin API) |

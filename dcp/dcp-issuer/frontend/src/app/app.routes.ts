@@ -15,6 +15,22 @@ export const routes: Routes = [
       import('./components/home/home.component').then((m) => m.HomeComponent),
   },
   {
+    path: 'requests',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-requests/credential-requests-list/credential-requests-list.component'
+      ).then((m) => m.CredentialRequestsListComponent),
+  },
+  {
+    path: 'requests/:requestId',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-requests/credential-request-detail/credential-request-detail.component'
+      ).then((m) => m.CredentialRequestDetailComponent),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

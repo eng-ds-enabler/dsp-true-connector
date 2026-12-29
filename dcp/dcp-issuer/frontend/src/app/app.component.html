@@ -1,0 +1,75 @@
+<div *ngIf="authService.isAuthenticated" class="shell-header">
+  <mat-toolbar color="primary" class="toolbar">
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Toggle navigation menu"
+      data-testid="sidenav-toggle"
+      (click)="toggleSidenav()"
+    >
+      <mat-icon>menu</mat-icon>
+    </button>
+    <span class="branding-label">DCP Issuer</span>
+    <span class="spacer"></span>
+    <span
+      *ngIf="authService.getUserProfile() as profile"
+      class="user-badge"
+      data-testid="logged-in-user"
+    >
+      {{ profile.username }}
+    </span>
+    <button
+      mat-stroked-button
+      type="button"
+      class="logout-button"
+      data-testid="logout-btn"
+      (click)="logout()"
+    >
+      Logout
+    </button>
+  </mat-toolbar>
+</div>
+
+<mat-sidenav-container class="shell-container" autosize>
+  <mat-sidenav
+    *ngIf="authService.isAuthenticated"
+    class="sidenav"
+    mode="side"
+    [opened]="isExpanded"
+  >
+    <mat-nav-list>
+      <a
+        mat-list-item
+        routerLink="/home"
+        routerLinkActive="active-link"
+        [routerLinkActiveOptions]="{ exact: true }"
+        data-testid="nav-home"
+      >
+        <mat-icon matListItemIcon>dashboard</mat-icon>
+        <span matListItemTitle>Home</span>
+      </a>
+      <a
+        mat-list-item
+        routerLink="/requests"
+        routerLinkActive="active-link"
+        data-testid="nav-requests"
+      >
+        <mat-icon matListItemIcon>assignment</mat-icon>
+        <span matListItemTitle>Credential Requests</span>
+      </a>
+    </mat-nav-list>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="shell-content">
+    <router-outlet></router-outlet>
+  </mat-sidenav-content>
+</mat-sidenav-container>
+
+<footer class="app-footer" *ngIf="authService.isAuthenticated">
+  <span>
+    © {{ currentYear }} TRUE Connector created by
+    <a href="https://www.eng.it/en" target="_blank" rel="noopener">Engineering</a>
+  </span>
+  <span class="app-footer__spacer"></span>
+  <span>DCP Issuer UI</span>
+</footer>

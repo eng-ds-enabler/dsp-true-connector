@@ -45,3 +45,49 @@ a {
   background-color: #8a9eed;
   color: #ffffff;
 }
+
+.snackbar-success .mdc-snackbar__surface {
+  background-color: #8a9eed !important;
+  border-radius: 12px !important;
+}
+
+.snackbar-success .mdc-snackbar__label,
+.snackbar-success .mdc-button__label {
+  color: #ffffff !important;
+}
+
+.snackbar-error .mdc-snackbar__surface {
+  background-color: #b13636 !important;
+  border-radius: 12px !important;
+}
+
+.snackbar-error .mdc-snackbar__label,
+.snackbar-error .mdc-button__label {
+  color: #ffffff !important;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.status-received,
+.status-pending {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.status-issued {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.status-rejected {
+  background-color: #fee2e2;
+  color: #991b1b;
+}

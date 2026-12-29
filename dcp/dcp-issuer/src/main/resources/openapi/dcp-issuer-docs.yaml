@@ -30,6 +30,14 @@ schemas:
   AdminUserProfile:
     username: Authenticated administrator username.
     authorities: Sorted list of granted Spring Security authorities (for example DCP_ISSUER_ADMIN).
+  CredentialRequestResponse:
+    issuerPid: Issuer-assigned unique identifier for the credential request.
+    holderPid: Holder-assigned correlation identifier supplied in the incoming request.
+    holderDid: Decentralized Identifier (DID) of the requesting holder.
+    credentialIds: Requested credential object IDs referencing Issuer metadata entries.
+    status: Current lifecycle state (PENDING, RECEIVED, ISSUED, or REJECTED).
+    rejectionReason: Reason recorded when the request was rejected, or null.
+    createdAt: UTC timestamp when the credential request was recorded.
   CredentialRequestMessage:
     holderPid: Holder-assigned correlation identifier for the credential request.
     credentials: List of requested credential references identifying the credential types or object IDs to issue.
@@ -53,6 +61,35 @@ operations:
         description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
       "429":
         description: Too many failed authentication attempts; temporarily locked out.
+
+  listRequests:
+    summary: List credential requests
+    description: >-
+      Returns credential requests belonging to the Issuer ordered newest first. Supply the optional status
+      query parameter (PENDING, RECEIVED, ISSUED, or REJECTED) to filter by lifecycle state.
+    responses:
+      "200":
+        description: List of credential request summaries returned.
+      "400":
+        description: The supplied status query parameter is not a valid CredentialStatus value.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+
+  getRequestById:
+    summary: Get credential request details
+    description: >-
+      Returns the full administrative details for a single credential request identified by its issuerPid.
+    responses:
+      "200":
+        description: Credential request details returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential request with the given requestId does not exist.
 
   approveRequest:
     summary: Approve credential request and deliver credentials

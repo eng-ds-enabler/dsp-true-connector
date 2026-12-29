@@ -47,6 +47,8 @@ class IssuerOpenApiDocsDriftIT extends BaseIssuerIntegrationTest {
 
         Set<String> expectedPaths = Set.of(
                 "/api/issuer/auth/me",
+                "/api/issuer/requests",
+                "/api/issuer/requests/{requestId}",
                 "/api/issuer/requests/{requestId}/approve",
                 "/api/issuer/requests/{requestId}/reject",
                 "/api/issuer/status-lists/{listId}/entries/{index}/revoke",
