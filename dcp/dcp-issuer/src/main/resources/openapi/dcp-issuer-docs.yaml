@@ -1,0 +1,194 @@
+tags:
+  IssuerAPIController:
+    name: Issuer Administration
+    description: >-
+      Administrative operations for managing DCP credential issuance requests, revoking status list entries,
+      and verifying UI administrator sessions. All operations require HTTP Basic authentication with a user
+      configured in dcp.admin.users holding the DCP_ISSUER_ADMIN authority.
+  IssuerKeyRotationAPIController:
+    name: Key Management
+    description: >-
+      Signing key lifecycle management for the standalone DCP Issuer identity. Requires HTTP Basic
+      authentication with the DCP_ISSUER_ADMIN authority.
+  IssuerController:
+    name: DCP Issuer Protocol
+    description: >-
+      Decentralized Claims Protocol (DCP v1.0) Issuer Service endpoints for metadata discovery, credential
+      request submission, and request status polling. Requires Bearer authentication with a Self-Issued ID Token.
+  StatusListController:
+    name: Status Lists
+    description: >-
+      Publicly accessible signed Verifiable Credential status lists (DCP v1.0.1 §6.10) fetched by verifiers
+      during credential revocation checks.
+  GenericDidDocumentController:
+    name: DID Documents
+    description: >-
+      Public W3C did:web DID document endpoints exposing the Issuer's verification methods and IssuerService
+      endpoint metadata.
+
+schemas:
+  AdminUserProfile:
+    username: Authenticated administrator username.
+    authorities: Sorted list of granted Spring Security authorities (for example DCP_ISSUER_ADMIN).
+  CredentialRequestMessage:
+    holderPid: Holder-assigned correlation identifier for the credential request.
+    credentials: List of requested credential references identifying the credential types or object IDs to issue.
+  DcpErrorResponse:
+    error: Lower-case HTTP status identifier (for example bad_request, unauthorized, not_found).
+    message: Generic HTTP reason phrase without internal exception details.
+
+operations:
+  currentUser:
+    summary: Get authenticated administrator profile
+    description: >-
+      Verifies HTTP Basic credentials for the Issuer UI and returns the authenticated administrator's
+      username and granted authorities. Sending X-Requested-With: XMLHttpRequest suppresses the
+      WWW-Authenticate challenge header on 401 responses to avoid native browser Basic Auth dialogs.
+    responses:
+      "200":
+        description: Authenticated administrator profile returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "429":
+        description: Too many failed authentication attempts; temporarily locked out.
+
+  approveRequest:
+    summary: Approve credential request and deliver credentials
+    description: >-
+      Approves a pending credential request identified by requestId, generates and signs the requested
+      Verifiable Credentials, and delivers them to the holder's Credential Service. An optional JSON body
+      may supply customClaims, constraints, or pre-built credentials.
+    responses:
+      "200":
+        description: Credential request approved and credentials issued and delivered (status ISSUED).
+      "400":
+        description: Invalid approval payload or request is not in an approvable state.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential request with the given requestId does not exist.
+      "500":
+        description: Credential generation, signing, or delivery failed.
+
+  rejectRequest:
+    summary: Reject a pending credential request
+    description: >-
+      Rejects a pending credential request identified by requestId and records the mandatory rejection
+      reason provided in the JSON request body ({ "reason": "..." }).
+    responses:
+      "200":
+        description: Credential request rejected (status REJECTED).
+      "400":
+        description: Missing/blank rejection reason or request is not in a rejectable state.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential request with the given requestId does not exist.
+      "500":
+        description: Failed to persist the rejection.
+
+  revokeStatusEntry:
+    summary: Revoke a credential status list entry
+    description: >-
+      Sets the revocation bit to 1 for the given zero-based index in the status list identified by listId
+      and re-signs the published status list credential. Revocation is idempotent and irreversible.
+    responses:
+      "200":
+        description: Entry revoked (status REVOKED) or already revoked (status ALREADY_REVOKED).
+      "400":
+        description: The supplied index has not been allocated in the status list.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Status list with the given listId does not exist.
+      "500":
+        description: Failed to update or re-sign the status list.
+
+  rotateKey:
+    summary: Rotate Issuer signing key
+    description: >-
+      Generates a new ECDSA signing key pair for the standalone Issuer identity, promotes it as the active
+      signing key, updates the published DID document verification methods, and returns the new key alias.
+    responses:
+      "200":
+        description: Signing key rotated and new key alias returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "500":
+        description: Key rotation or keystore persistence failed.
+
+  getMetadata:
+    summary: Get DCP Issuer metadata
+    description: >-
+      Returns the DCP v1.0 §6.7 Issuer Metadata document describing supported credential objects,
+      profiles, and issuance formats. Requires a valid Self-Issued ID Token in the Authorization Bearer header.
+    responses:
+      "200":
+        description: Issuer metadata returned in JSON-LD format.
+      "401":
+        description: Missing or invalid Self-Issued ID Token.
+      "500":
+        description: Failed to build issuer metadata.
+
+  createCredentialRequest:
+    summary: Submit a DCP credential request
+    description: >-
+      Accepts a DCP v1.0 §6.8 CredentialRequestMessage from an authenticated holder, creates a persisted
+      credential request, and returns 201 Created with a Location header pointing to the status polling URL.
+    responses:
+      "201":
+        description: Credential request accepted; Location header contains the status endpoint path.
+      "400":
+        description: Invalid credential request payload or unsupported credential reference.
+      "401":
+        description: Missing or invalid Self-Issued ID Token.
+      "500":
+        description: Failed to process or persist the credential request.
+
+  getRequest:
+    summary: Get DCP credential request status
+    description: >-
+      Returns the DCP v1.0 §6.8 CredentialStatus for the given requestId. Only the holder that created
+      the request (matched by the Self-Issued ID Token subject) can view it; requests owned by other
+      callers return 404 to prevent existence disclosure.
+    responses:
+      "200":
+        description: CredentialStatus returned in JSON-LD format.
+      "401":
+        description: Missing or invalid Self-Issued ID Token.
+      "404":
+        description: Request does not exist or is not owned by the calling holder.
+      "500":
+        description: Failed to retrieve request status.
+
+  getStatusList:
+    summary: Get signed status list credential
+    description: >-
+      Public DCP v1.0.1 §6.10 endpoint returning the signed status list credential JWT for the given
+      listId (application/vc+ld+jwt for BitstringStatusList or application/jwt for StatusList2021).
+    responses:
+      "200":
+        description: Signed status list credential JWT returned.
+      "404":
+        description: Status list with the given listId does not exist.
+
+  getDidDocument:
+    summary: Get Issuer DID document
+    description: >-
+      Public W3C DID document endpoint (/.well-known/did.json) returning the Issuer's active verification
+      methods and IssuerService service entry.
+    responses:
+      "200":
+        description: DID document returned in JSON format.
+      "404":
+        description: No root DID document is exposed for the current deployment configuration.

@@ -17,6 +17,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
@@ -156,13 +157,15 @@ public class DcpDefaultSecurityConfiguration {
      * @param http the HTTP security builder
      * @param properties the DCP properties holding the base paths
      * @param securityProperties the switches of the default chains
+     * @param environment the Spring environment for optional OpenAPI/Swagger UI exposure
      * @return the public filter chain
      * @throws Exception when the chain cannot be built
      */
     @Bean
     @Order(1)
     public SecurityFilterChain dcpPublicSecurityFilterChain(HttpSecurity http, DcpProperties properties,
-                                                            DcpSecurityProperties securityProperties)
+                                                            DcpSecurityProperties securityProperties,
+                                                            Environment environment)
             throws Exception {
         List<String> patterns = new ArrayList<>(DcpEndpointGroups.from(properties).publicPaths());
         patterns.add(HEALTH_PATH);
@@ -181,6 +184,14 @@ public class DcpDefaultSecurityConfiguration {
                 matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, uiPattern));
                 matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.HEAD, uiPattern));
             }
+        }
+        if (Boolean.TRUE.equals(environment.getProperty("springdoc.api-docs.enabled", Boolean.class, false))) {
+            matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/v3/api-docs"));
+            matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/v3/api-docs/**"));
+        }
+        if (Boolean.TRUE.equals(environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class, false))) {
+            matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/swagger-ui/**"));
+            matchers.add(PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/swagger-ui.html"));
         }
 
         applyStatelessDefaults(http.securityMatcher(new OrRequestMatcher(matchers))

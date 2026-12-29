@@ -32,7 +32,7 @@ Authorization: Basic <base64(username:password)>
 
 No administration user is configured by default, so every administration request gets `401` until one is added (fail closed). See [DEPLOYMENT.md](DEPLOYMENT.md#administration-api-users) for the configuration.
 
-DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known/did.json`) and `/actuator/health` are public. Any other path is denied (`403`).
+DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known/did.json`) and `/actuator/health` are public. When `dcp.security.ui.enabled=true`, `GET`/`HEAD` requests to `/`, `/ui`, and `/ui/**` serve the bundled Angular UI. When `springdoc.api-docs.enabled=true` and `springdoc.swagger-ui.enabled=true`, `/v3/api-docs/**` and `/swagger-ui/**` are also accessible (both disabled by default). Any other path is denied (`403`).
 
 ## Endpoints Overview
 
@@ -43,11 +43,14 @@ DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known
 | `/issuer/credentials` | POST | Yes | Request credentials |
 | `/issuer/requests/{id}` | GET | Yes | Get request status |
 | `/issuer/status/{listId}` | GET | No | Get the signed status list credential (DCP §6.10) |
+| `/api/issuer/auth/me` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | Verify admin credentials and return authenticated profile |
 | `/api/issuer/requests/{id}/approve` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Approve request (local admin API) |
 | `/api/issuer/requests/{id}/reject` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Reject request (local admin API) |
 | `/api/issuer/status-lists/{listId}/entries/{index}/revoke` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Revoke a credential (local admin API) |
 | `/api/issuer/key/rotate` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Manual key rotation (local admin API) |
 | `/actuator/health` | GET | No | Health check |
+| `/ui/**` | GET | No (when `dcp.security.ui.enabled=true`) | Bundled Angular Issuer UI (see [UI.md](UI.md)) |
+| `/swagger-ui/index.html` | GET | No (when `springdoc.swagger-ui.enabled=true`) | Interactive Swagger UI (`issuer-admin-api` and `dcp-protocol` groups) |
 
 ## Error Responses
 

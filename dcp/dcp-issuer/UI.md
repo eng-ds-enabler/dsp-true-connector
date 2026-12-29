@@ -192,3 +192,16 @@ npm run test:e2e
 ```
 
 In GitHub Actions, `.github/workflows/dcp-issuer-ui.yml` automatically builds both the JAR and Angular UI, starts MongoDB + `dcp-issuer`, and runs `npm run test:e2e` on changes under `dcp/dcp-issuer/**` or `dcp/dcp-common/**`.
+
+---
+
+## 5. OpenAPI / Swagger UI
+
+OpenAPI documentation is property-gated and **disabled by default** in `application.properties` (`springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`), and enabled in `docker-compose.yml` for local development.
+
+When enabled:
+- **Swagger UI**: `http://localhost:8084/swagger-ui/index.html`
+- **Issuer Administration API spec**: `http://localhost:8084/v3/api-docs/issuer-admin-api` (`basicAuth`, `/api/issuer/**`)
+- **DCP Protocol spec**: `http://localhost:8084/v3/api-docs/dcp-protocol` (`bearerAuth` on protocol routes, public on DID & status lists)
+
+Operation and schema descriptions live in `dcp/dcp-issuer/src/main/resources/openapi/dcp-issuer-docs.yaml` and are verified by `IssuerOpenApiDocsDriftIT`.

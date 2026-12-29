@@ -13,14 +13,17 @@ Before deploying the DCP Issuer service, ensure you have:
 
 ### Option 1: Run with Docker Compose (Recommended)
 
-This is the easiest way to get started. It will start both the issuer service and MongoDB.
+This is the easiest way to get started. It starts MongoDB and the single-container `dcp-issuer` service (backend + bundled Angular UI + Swagger UI enabled for local dev).
 
 ```bash
-cd dcp-issuer
-docker-compose up -d
+cd dcp/dcp-issuer
+docker compose up -d
 ```
 
-The service will be available at: `http://localhost:8084`
+- Issuer UI: `http://localhost:8084` (redirects to `/ui/login`; default local dev credentials `issuer-admin` / `admin`)
+- Swagger UI: `http://localhost:8084/swagger-ui/index.html`
+
+See [UI.md](UI.md) for single-image build steps, IDE setup, and Playwright E2E testing.
 
 ### Option 2: Run Standalone
 
