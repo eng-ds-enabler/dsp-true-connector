@@ -5,6 +5,7 @@ import it.eng.dcp.issuer.model.StatusList;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -39,4 +40,12 @@ public interface StatusListRepository extends MongoRepository<StatusList, String
      * @return the matching status list, if any
      */
     Optional<StatusList> findByParticipantContextIdAndId(String participantContextId, String id);
+
+    /**
+     * Lists all status lists owned by a participant context ordered newest first.
+     *
+     * @param participantContextId the owning participant context identifier
+     * @return status lists ordered by creation time descending
+     */
+    List<StatusList> findByParticipantContextIdOrderByCreatedAtDesc(String participantContextId);
 }

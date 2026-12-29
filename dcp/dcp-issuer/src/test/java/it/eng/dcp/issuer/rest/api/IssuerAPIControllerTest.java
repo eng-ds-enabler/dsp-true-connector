@@ -2,7 +2,9 @@ package it.eng.dcp.issuer.rest.api;
 
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
+import it.eng.dcp.common.model.ProfileId;
 import it.eng.dcp.common.response.DcpErrorResponse;
+import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.rest.DcpIssuerExceptionHandler;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.api.IssuerAPIService;
@@ -122,6 +124,42 @@ class IssuerAPIControllerTest {
         assertEquals("ISSUED", dto.status());
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
         assertEquals(DcpErrorResponse.from(HttpStatus.NOT_FOUND), missing.getBody());
+    }
+
+    @Test
+    @DisplayName("Listing and fetching status lists return allocated counts and revoked indices")
+    void statusLists_listAndGet_returnsAllocatedAndRevokedCounts() {
+        StatusList list = StatusList.Builder.newInstance()
+                .id("list-1")
+                .participantContextId("issuer")
+                .url("http://localhost:8084/issuer/status/list-1")
+                .issuerDid("did:web:localhost%3A8084:issuer")
+                .statusPurpose("revocation")
+                .profile(ProfileId.VC11_SL2021_JWT)
+                .size(16)
+                .build();
+        list.allocateIndex();
+        int revokedIndex = list.allocateIndex();
+        list.setBit(revokedIndex);
+
+        when(issuerAPIService.listStatusLists()).thenReturn(List.of(list));
+        when(issuerAPIService.getStatusList("list-1")).thenReturn(Optional.of(list));
+        when(issuerAPIService.getStatusList("missing")).thenReturn(Optional.empty());
+
+        ResponseEntity<List<IssuerAPIController.StatusListSummaryResponse>> summaries = controller.listStatusLists();
+        ResponseEntity<?> detail = controller.getStatusListById("list-1");
+        ResponseEntity<?> missing = controller.getStatusListById("missing");
+
+        assertEquals(HttpStatus.OK, summaries.getStatusCode());
+        assertEquals(1, summaries.getBody().size());
+        assertEquals(2, summaries.getBody().getFirst().allocatedCount());
+        assertEquals(1, summaries.getBody().getFirst().revokedCount());
+
+        assertEquals(HttpStatus.OK, detail.getStatusCode());
+        IssuerAPIController.StatusListDetailResponse detailBody =
+                (IssuerAPIController.StatusListDetailResponse) detail.getBody();
+        assertEquals(List.of(1), detailBody.revokedIndices());
+        assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
     }
 
     @Test

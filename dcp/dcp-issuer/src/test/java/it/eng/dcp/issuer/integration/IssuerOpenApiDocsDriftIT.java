@@ -51,7 +51,10 @@ class IssuerOpenApiDocsDriftIT extends BaseIssuerIntegrationTest {
                 "/api/issuer/requests/{requestId}",
                 "/api/issuer/requests/{requestId}/approve",
                 "/api/issuer/requests/{requestId}/reject",
+                "/api/issuer/status-lists",
+                "/api/issuer/status-lists/{listId}",
                 "/api/issuer/status-lists/{listId}/entries/{index}/revoke",
+                "/api/issuer/key",
                 "/api/issuer/key/rotate");
 
         assertEquals(expectedPaths, fieldNames(paths));

@@ -3,6 +3,7 @@ package it.eng.dcp.issuer.rest.api;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.response.DcpErrorResponse;
+import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.api.IssuerAPIService;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +15,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -211,6 +213,136 @@ public class IssuerAPIController {
             log.error("Error rejecting request: {}", e.getMessage(), e);
             return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * Lists all status lists owned by the Issuer ordered newest first.
+     *
+     * @return 200 with status list summaries including allocated and revoked counts
+     */
+    @GetMapping(path = "/status-lists")
+    public ResponseEntity<List<StatusListSummaryResponse>> listStatusLists() {
+        List<StatusListSummaryResponse> lists = issuerAPIService.listStatusLists().stream()
+                .map(StatusListSummaryResponse::from)
+                .toList();
+        return ResponseEntity.ok(lists);
+    }
+
+    /**
+     * Returns detailed information for a single status list, including all revoked indices.
+     *
+     * @param listId the status list ID
+     * @return 200 with status list details, or 404 when no matching status list exists
+     */
+    @GetMapping(path = "/status-lists/{listId}")
+    public ResponseEntity<?> getStatusListById(@PathVariable String listId) {
+        return issuerAPIService.getStatusList(listId)
+                .map(StatusListDetailResponse::from)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> error(HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * Summary view of an Issuer status list returned by {@code GET /api/issuer/status-lists}.
+     *
+     * @param id status list identifier
+     * @param url public URL serving the signed status list credential
+     * @param issuerDid DID of the Issuer owning this list
+     * @param statusPurpose status purpose (for example {@code revocation})
+     * @param profile credential profile identifier
+     * @param size total capacity (bits) of the list
+     * @param allocatedCount number of indices allocated to issued credentials
+     * @param revokedCount number of allocated indices whose revocation bit is set
+     * @param createdAt timestamp when the status list was created
+     */
+    public record StatusListSummaryResponse(
+            String id,
+            String url,
+            String issuerDid,
+            String statusPurpose,
+            String profile,
+            int size,
+            int allocatedCount,
+            int revokedCount,
+            Instant createdAt) {
+
+        /**
+         * Maps a persisted {@link StatusList} to its summary DTO.
+         *
+         * @param list the persisted status list
+         * @return the summary DTO
+         */
+        public static StatusListSummaryResponse from(StatusList list) {
+            return new StatusListSummaryResponse(
+                    list.getId(),
+                    list.getUrl(),
+                    list.getIssuerDid(),
+                    list.getStatusPurpose(),
+                    list.getProfile() != null ? list.getProfile().getSpecAlias() : null,
+                    list.getSize(),
+                    list.getNextIndex(),
+                    collectRevokedIndices(list).size(),
+                    list.getCreatedAt());
+        }
+    }
+
+    /**
+     * Detailed view of an Issuer status list returned by {@code GET /api/issuer/status-lists/{listId}}.
+     *
+     * @param id status list identifier
+     * @param url public URL serving the signed status list credential
+     * @param issuerDid DID of the Issuer owning this list
+     * @param statusPurpose status purpose (for example {@code revocation})
+     * @param profile credential profile identifier
+     * @param size total capacity (bits) of the list
+     * @param allocatedCount number of indices allocated to issued credentials
+     * @param revokedCount number of allocated indices whose revocation bit is set
+     * @param revokedIndices sorted list of allocated indices whose revocation bit is set
+     * @param createdAt timestamp when the status list was created
+     */
+    public record StatusListDetailResponse(
+            String id,
+            String url,
+            String issuerDid,
+            String statusPurpose,
+            String profile,
+            int size,
+            int allocatedCount,
+            int revokedCount,
+            List<Integer> revokedIndices,
+            Instant createdAt) {
+
+        /**
+         * Maps a persisted {@link StatusList} to its detailed DTO.
+         *
+         * @param list the persisted status list
+         * @return the detailed DTO
+         */
+        public static StatusListDetailResponse from(StatusList list) {
+            List<Integer> revoked = collectRevokedIndices(list);
+            return new StatusListDetailResponse(
+                    list.getId(),
+                    list.getUrl(),
+                    list.getIssuerDid(),
+                    list.getStatusPurpose(),
+                    list.getProfile() != null ? list.getProfile().getSpecAlias() : null,
+                    list.getSize(),
+                    list.getNextIndex(),
+                    revoked.size(),
+                    revoked,
+                    list.getCreatedAt());
+        }
+    }
+
+    private static List<Integer> collectRevokedIndices(StatusList list) {
+        List<Integer> revoked = new ArrayList<>();
+        int allocated = list.getNextIndex();
+        for (int index = 0; index < allocated; index++) {
+            if (list.isSet(index)) {
+                revoked.add(index);
+            }
+        }
+        return List.copyOf(revoked);
     }
 
     /**

@@ -6,6 +6,7 @@ import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -73,6 +74,25 @@ public class IssuerAPIService {
         }
         return requestRepository.findByParticipantContextIdAndIssuerPid(
                 issuerIdentity.participant().id(), requestId);
+    }
+
+    /**
+     * Lists all status lists owned by the Issuer ordered newest first.
+     *
+     * @return status lists owned by the Issuer
+     */
+    public List<StatusList> listStatusLists() {
+        return statusListService.listStatusLists(issuerIdentity.participant().id());
+    }
+
+    /**
+     * Retrieves a single status list owned by the Issuer.
+     *
+     * @param listId the status list ID
+     * @return the matching status list if present
+     */
+    public Optional<StatusList> getStatusList(String listId) {
+        return statusListService.getStatusList(issuerIdentity.participant().id(), listId);
     }
 
     /**

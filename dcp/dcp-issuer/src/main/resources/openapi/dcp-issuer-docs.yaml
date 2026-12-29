@@ -38,6 +38,34 @@ schemas:
     status: Current lifecycle state (PENDING, RECEIVED, ISSUED, or REJECTED).
     rejectionReason: Reason recorded when the request was rejected, or null.
     createdAt: UTC timestamp when the credential request was recorded.
+  SigningKeyResponse:
+    id: Unique identifier of the key metadata record.
+    alias: Keystore alias of the signing key.
+    active: True when this key is the current active signing key.
+    archived: True when this key has been retired during rotation.
+    createdAt: UTC timestamp when the key was created.
+    archivedAt: UTC timestamp when the key was retired, or null if active.
+  StatusListSummaryResponse:
+    id: Unique identifier of the status list (last segment of the public status URL).
+    url: Public URL serving the signed status list credential.
+    issuerDid: Issuer DID owning this status list.
+    statusPurpose: Status purpose (for example revocation).
+    profile: DCP credential profile identifier.
+    size: Total bit capacity of the status list.
+    allocatedCount: Number of status list indices allocated to issued credentials.
+    revokedCount: Number of allocated indices currently marked as revoked.
+    createdAt: UTC timestamp when the status list was created.
+  StatusListDetailResponse:
+    id: Unique identifier of the status list (last segment of the public status URL).
+    url: Public URL serving the signed status list credential.
+    issuerDid: Issuer DID owning this status list.
+    statusPurpose: Status purpose (for example revocation).
+    profile: DCP credential profile identifier.
+    size: Total bit capacity of the status list.
+    allocatedCount: Number of status list indices allocated to issued credentials.
+    revokedCount: Number of allocated indices currently marked as revoked.
+    revokedIndices: Sorted list of allocated indices whose revocation bit is set.
+    createdAt: UTC timestamp when the status list was created.
   CredentialRequestMessage:
     holderPid: Holder-assigned correlation identifier for the credential request.
     credentials: List of requested credential references identifying the credential types or object IDs to issue.
@@ -130,6 +158,34 @@ operations:
       "500":
         description: Failed to persist the rejection.
 
+  listStatusLists:
+    summary: List Issuer status lists
+    description: >-
+      Returns all status lists owned by the Issuer ordered newest first, including allocated and revoked
+      entry counts.
+    responses:
+      "200":
+        description: List of status list summaries returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+
+  getStatusListById:
+    summary: Get status list details
+    description: >-
+      Returns detailed metadata for a single Issuer status list identified by listId, including the list
+      of allocated indices that have been revoked.
+    responses:
+      "200":
+        description: Status list details returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Status list with the given listId does not exist.
+
   revokeStatusEntry:
     summary: Revoke a credential status list entry
     description: >-
@@ -148,6 +204,19 @@ operations:
         description: Status list with the given listId does not exist.
       "500":
         description: Failed to update or re-sign the status list.
+
+  listKeys:
+    summary: List Issuer signing keys
+    description: >-
+      Returns all persisted signing key metadata records for the Issuer ordered newest first, showing
+      the active key and retired keys retained for the configured grace period.
+    responses:
+      "200":
+        description: List of signing key metadata records returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
 
   rotateKey:
     summary: Rotate Issuer signing key

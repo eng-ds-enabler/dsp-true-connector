@@ -31,6 +31,38 @@ export const routes: Routes = [
       ).then((m) => m.CredentialRequestDetailComponent),
   },
   {
+    path: 'did-document',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./components/did-document/did-document.component').then(
+        (m) => m.DidDocumentComponent
+      ),
+  },
+  {
+    path: 'keys',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./components/key-management/key-management.component').then(
+        (m) => m.KeyManagementComponent
+      ),
+  },
+  {
+    path: 'status-lists',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/status-lists/status-lists-list/status-lists-list.component'
+      ).then((m) => m.StatusListsListComponent),
+  },
+  {
+    path: 'status-lists/:listId',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/status-lists/status-list-detail/status-list-detail.component'
+      ).then((m) => m.StatusListDetailComponent),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

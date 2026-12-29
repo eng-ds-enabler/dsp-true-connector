@@ -3,5 +3,15 @@
     "target": "http://localhost:8084",
     "secure": false,
     "changeOrigin": false
+  },
+  "/.well-known": {
+    "target": "http://localhost:8084",
+    "secure": false,
+    "changeOrigin": false
+  },
+  "/issuer": {
+    "target": "http://localhost:8084",
+    "secure": false,
+    "changeOrigin": false
   }
 }
