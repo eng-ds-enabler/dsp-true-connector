@@ -66,6 +66,17 @@ schemas:
     revokedCount: Number of allocated indices currently marked as revoked.
     revokedIndices: Sorted list of allocated indices whose revocation bit is set.
     createdAt: UTC timestamp when the status list was created.
+  AuditEventResponse:
+    id: Unique audit event identifier.
+    eventType: DCP audit event type (for example CREDENTIAL_APPROVED, CREDENTIAL_REJECTED, CREDENTIAL_REVOKED).
+    timestamp: UTC timestamp when the event was recorded.
+    description: Human-readable summary of the audited operation.
+    source: Emitting component (for example issuer).
+    holderDid: Holder DID involved in the event, if applicable.
+    issuerDid: Issuer DID involved in the event, if applicable.
+    credentialTypes: Credential types associated with the event.
+    requestId: Correlated credential request identifier, if applicable.
+    details: Additional structured key-value details for the event.
   CredentialRequestMessage:
     holderPid: Holder-assigned correlation identifier for the credential request.
     credentials: List of requested credential references identifying the credential types or object IDs to issue.
@@ -204,6 +215,34 @@ operations:
         description: Status list with the given listId does not exist.
       "500":
         description: Failed to update or re-sign the status list.
+
+  getIssuerMetadata:
+    summary: Get Issuer metadata for administration
+    description: >-
+      Returns the Issuer's configured DID and supported credential objects (types, profiles, schemas, and
+      offer reasons) for display in the administration UI.
+    responses:
+      "200":
+        description: Issuer metadata returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+
+  listAuditEvents:
+    summary: List Issuer audit events
+    description: >-
+      Returns persisted DCP audit events attributed to the Issuer ordered newest first, optionally
+      filtered by eventType.
+    responses:
+      "200":
+        description: List of audit events returned.
+      "400":
+        description: The supplied eventType query parameter is not a valid DcpAuditEventType value.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
 
   listKeys:
     summary: List Issuer signing keys

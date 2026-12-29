@@ -1,7 +1,10 @@
 package it.eng.dcp.issuer.rest.api;
 
+import it.eng.dcp.common.audit.DcpAuditEvent;
+import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
+import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.model.ProfileId;
 import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.model.StatusList;
@@ -160,6 +163,37 @@ class IssuerAPIControllerTest {
                 (IssuerAPIController.StatusListDetailResponse) detail.getBody();
         assertEquals(List.of(1), detailBody.revokedIndices());
         assertEquals(HttpStatus.NOT_FOUND, missing.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("Admin metadata and audit endpoints return expected DTOs and reject invalid eventType")
+    void metadataAndAudit_returnExpectedResponses() {
+        IssuerMetadata metadata = IssuerMetadata.Builder.newInstance()
+                .issuer("did:web:localhost%3A8084:issuer")
+                .credentialsSupported(List.of())
+                .build();
+        DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                .participantContextId("issuer")
+                .eventType(DcpAuditEventType.CREDENTIAL_APPROVED)
+                .description("Approved request")
+                .source("issuer")
+                .requestId("req-1")
+                .build();
+        when(issuerAPIService.getIssuerMetadata()).thenReturn(metadata);
+        when(issuerAPIService.listAuditEvents(Optional.empty())).thenReturn(List.of(event));
+        when(issuerAPIService.listAuditEvents(Optional.of(DcpAuditEventType.CREDENTIAL_APPROVED)))
+                .thenReturn(List.of(event));
+
+        ResponseEntity<IssuerMetadata> metaResponse = controller.getIssuerMetadata();
+        ResponseEntity<?> auditAll = controller.listAuditEvents(null);
+        ResponseEntity<?> auditFiltered = controller.listAuditEvents("credential_approved");
+        ResponseEntity<?> auditInvalid = controller.listAuditEvents("NOT_A_TYPE");
+
+        assertEquals(HttpStatus.OK, metaResponse.getStatusCode());
+        assertEquals("did:web:localhost%3A8084:issuer", metaResponse.getBody().getIssuer());
+        assertEquals(HttpStatus.OK, auditAll.getStatusCode());
+        assertEquals(HttpStatus.OK, auditFiltered.getStatusCode());
+        assertEquals(HttpStatus.BAD_REQUEST, auditInvalid.getStatusCode());
     }
 
     @Test

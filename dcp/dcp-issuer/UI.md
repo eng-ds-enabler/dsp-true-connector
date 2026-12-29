@@ -205,3 +205,19 @@ When enabled:
 - **DCP Protocol spec**: `http://localhost:8084/v3/api-docs/dcp-protocol` (`bearerAuth` on protocol routes, public on DID & status lists)
 
 Operation and schema descriptions live in `dcp/dcp-issuer/src/main/resources/openapi/dcp-issuer-docs.yaml` and are verified by `IssuerOpenApiDocsDriftIT`.
+
+---
+
+## 6. Available UI Pages
+
+| Route | Purpose |
+|---|---|
+| `/ui/login` | Administrator sign-in via HTTP Basic (`GET /api/issuer/auth/me`) |
+| `/ui/home` | Issuer Dashboard: request counts, revoked credentials, active key, service health, and supported credentials (`GET /api/issuer/metadata`) |
+| `/ui/requests` | Credential Requests list with status filtering (`GET /api/issuer/requests`) |
+| `/ui/requests/:requestId` | Credential Request details, Approve (optional `customClaims`), and Reject (mandatory reason) |
+| `/ui/did-document` | Issuer DID Document viewer (`GET /.well-known/did.json`) with verification methods, services, and raw JSON copy |
+| `/ui/keys` | Signing Key Management (`GET /api/issuer/key`) and manual key rotation (`POST /api/issuer/key/rotate`) |
+| `/ui/status-lists` | Status Lists overview (`GET /api/issuer/status-lists`) |
+| `/ui/status-lists/:listId` | Status List details and irreversible credential entry revocation |
+| `/ui/audit` | Audit Trail with event type filtering (`GET /api/issuer/audit`) |

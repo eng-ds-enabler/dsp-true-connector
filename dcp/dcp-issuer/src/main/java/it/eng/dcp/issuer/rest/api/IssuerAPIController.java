@@ -1,7 +1,10 @@
 package it.eng.dcp.issuer.rest.api;
 
+import it.eng.dcp.common.audit.DcpAuditEvent;
+import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
+import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.service.IssuerService;
@@ -368,6 +371,88 @@ public class IssuerAPIController {
         } catch (Exception e) {
             log.error("Error revoking status list entry: {}", e.getMessage(), e);
             return error(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * Returns Issuer metadata including supported credentials for the administration UI.
+     *
+     * @return 200 with Issuer metadata
+     */
+    @GetMapping(path = "/metadata")
+    public ResponseEntity<IssuerMetadata> getIssuerMetadata() {
+        return ResponseEntity.ok(issuerAPIService.getIssuerMetadata());
+    }
+
+    /**
+     * Lists audit events recorded for the Issuer, optionally filtered by event type.
+     *
+     * @param eventType optional {@link DcpAuditEventType} name
+     * @return 200 with audit events ordered newest first, or 400 when eventType is invalid
+     */
+    @GetMapping(path = "/audit")
+    public ResponseEntity<?> listAuditEvents(@RequestParam(name = "eventType", required = false) String eventType) {
+        Optional<DcpAuditEventType> typeFilter;
+        if (eventType == null || eventType.isBlank()) {
+            typeFilter = Optional.empty();
+        } else {
+            try {
+                typeFilter = Optional.of(DcpAuditEventType.valueOf(eventType.trim().toUpperCase(Locale.ROOT)));
+            } catch (IllegalArgumentException e) {
+                log.warn("Invalid audit eventType filter: {}", eventType);
+                return error(HttpStatus.BAD_REQUEST);
+            }
+        }
+        List<AuditEventResponse> events = issuerAPIService.listAuditEvents(typeFilter).stream()
+                .map(AuditEventResponse::from)
+                .toList();
+        return ResponseEntity.ok(events);
+    }
+
+    /**
+     * Administrative view of a persisted DCP audit event returned by {@code GET /api/issuer/audit}.
+     *
+     * @param id audit event document identifier
+     * @param eventType event type name
+     * @param timestamp UTC timestamp when the event occurred
+     * @param description human-readable event summary
+     * @param source emitting module name
+     * @param holderDid holder DID if applicable
+     * @param issuerDid issuer DID if applicable
+     * @param credentialTypes credential types involved in the event
+     * @param requestId correlated credential request identifier
+     * @param details optional structured metadata map
+     */
+    public record AuditEventResponse(
+            String id,
+            String eventType,
+            Instant timestamp,
+            String description,
+            String source,
+            String holderDid,
+            String issuerDid,
+            List<String> credentialTypes,
+            String requestId,
+            Map<String, Object> details) {
+
+        /**
+         * Maps a persisted {@link DcpAuditEvent} to its administrative response DTO.
+         *
+         * @param event the persisted audit event
+         * @return the audit event response DTO
+         */
+        public static AuditEventResponse from(DcpAuditEvent event) {
+            return new AuditEventResponse(
+                    event.getId(),
+                    event.getEventType() != null ? event.getEventType().name() : null,
+                    event.getTimestamp(),
+                    event.getDescription(),
+                    event.getSource(),
+                    event.getHolderDid(),
+                    event.getIssuerDid(),
+                    event.getCredentialTypes() != null ? List.copyOf(event.getCredentialTypes()) : List.of(),
+                    event.getRequestId(),
+                    event.getDetails() != null ? Map.copyOf(event.getDetails()) : Map.of());
         }
     }
 

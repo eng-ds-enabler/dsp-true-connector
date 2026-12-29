@@ -41,7 +41,7 @@ test.describe('DCP Issuer UI login flow', () => {
     await expect(page).toHaveURL(/\/ui\/login/);
   });
 
-  test('logs in with valid credentials, displays Hello world Issuer, and logs out', async ({ page }) => {
+  test('logs in with valid credentials, displays Issuer Dashboard, and logs out', async ({ page }) => {
     await page.goto('/ui/login');
 
     await page.getByTestId('username-input').fill(adminUsername);
@@ -49,7 +49,7 @@ test.describe('DCP Issuer UI login flow', () => {
     await page.getByTestId('login-submit').click();
 
     await expect(page).toHaveURL(/\/ui\/home/);
-    await expect(page.getByTestId('welcome-heading')).toHaveText('Hello world Issuer');
+    await expect(page.getByTestId('dashboard-heading')).toHaveText('Issuer Dashboard');
     await expect(page.getByTestId('logged-in-user')).toContainText(adminUsername);
 
     await page.getByTestId('logout-btn').click();

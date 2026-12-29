@@ -63,6 +63,14 @@ export const routes: Routes = [
       ).then((m) => m.StatusListDetailComponent),
   },
   {
+    path: 'audit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./components/audit-trail/audit-trail.component').then(
+        (m) => m.AuditTrailComponent
+      ),
+  },
+  {
     path: '',
     redirectTo: 'home',
     pathMatch: 'full',

@@ -54,6 +54,8 @@ class IssuerOpenApiDocsDriftIT extends BaseIssuerIntegrationTest {
                 "/api/issuer/status-lists",
                 "/api/issuer/status-lists/{listId}",
                 "/api/issuer/status-lists/{listId}/entries/{index}/revoke",
+                "/api/issuer/metadata",
+                "/api/issuer/audit",
                 "/api/issuer/key",
                 "/api/issuer/key/rotate");
 

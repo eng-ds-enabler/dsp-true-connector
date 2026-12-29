@@ -51,6 +51,8 @@ DID documents (`/.well-known/did.json`, `/issuer/did.json`, `/issuer/.well-known
 | `/api/issuer/status-lists` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | List Issuer status lists with allocated and revoked counts |
 | `/api/issuer/status-lists/{listId}` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | Get status list details including revoked indices |
 | `/api/issuer/status-lists/{listId}/entries/{index}/revoke` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Revoke a credential (local admin API) |
+| `/api/issuer/metadata` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | Get Issuer metadata and supported credentials |
+| `/api/issuer/audit` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | List Issuer audit events (optional `?eventType=` filter) |
 | `/api/issuer/key` | GET | HTTP Basic, `DCP_ISSUER_ADMIN` | List Issuer signing key metadata (active and archived) |
 | `/api/issuer/key/rotate` | POST | HTTP Basic, `DCP_ISSUER_ADMIN` | Manual key rotation (local admin API) |
 | `/actuator/health` | GET | No | Health check |

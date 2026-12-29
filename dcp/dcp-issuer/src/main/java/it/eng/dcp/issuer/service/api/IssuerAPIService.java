@@ -1,15 +1,19 @@
 package it.eng.dcp.issuer.service.api;
 
+import it.eng.dcp.common.audit.DcpAuditEvent;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
+import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
+import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
+import it.eng.dcp.issuer.service.CredentialMetadataService;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.IssuerIdentity;
 import it.eng.dcp.issuer.service.StatusListService;
@@ -31,6 +35,8 @@ public class IssuerAPIService {
     private final CredentialIssuanceService issuanceService;
     private final CredentialDeliveryService deliveryService;
     private final DcpAuditEventPublisher auditPublisher;
+    private final DcpAuditEventRepository auditEventRepository;
+    private final CredentialMetadataService metadataService;
     private final StatusListService statusListService;
     private final IssuerIdentity issuerIdentity;
 
@@ -38,12 +44,16 @@ public class IssuerAPIService {
                             CredentialIssuanceService issuanceService,
                             CredentialDeliveryService deliveryService,
                             DcpAuditEventPublisher auditPublisher,
+                            DcpAuditEventRepository auditEventRepository,
+                            CredentialMetadataService metadataService,
                             StatusListService statusListService,
                             IssuerIdentity issuerIdentity) {
         this.requestRepository = requestRepository;
         this.issuanceService = issuanceService;
         this.deliveryService = deliveryService;
         this.auditPublisher = auditPublisher;
+        this.auditEventRepository = auditEventRepository;
+        this.metadataService = metadataService;
         this.statusListService = statusListService;
         this.issuerIdentity = issuerIdentity;
     }
@@ -93,6 +103,30 @@ public class IssuerAPIService {
      */
     public Optional<StatusList> getStatusList(String listId) {
         return statusListService.getStatusList(issuerIdentity.participant().id(), listId);
+    }
+
+    /**
+     * Returns the Issuer metadata including supported credential configurations.
+     *
+     * @return the Issuer metadata document
+     */
+    public IssuerMetadata getIssuerMetadata() {
+        return metadataService.buildIssuerMetadata();
+    }
+
+    /**
+     * Lists audit events for the Issuer's participant context, optionally filtered by event type.
+     *
+     * @param eventType optional event type filter
+     * @return audit events ordered newest first
+     */
+    public List<DcpAuditEvent> listAuditEvents(Optional<DcpAuditEventType> eventType) {
+        String participantContextId = issuerIdentity.participant().id();
+        return eventType
+                .map(type -> auditEventRepository.findByParticipantContextIdAndEventTypeOrderByTimestampDesc(
+                        participantContextId, type))
+                .orElseGet(() -> auditEventRepository.findByParticipantContextIdOrderByTimestampDesc(
+                        participantContextId));
     }
 
     /**

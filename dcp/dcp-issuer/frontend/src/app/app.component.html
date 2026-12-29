@@ -46,7 +46,7 @@
         data-testid="nav-home"
       >
         <mat-icon matListItemIcon>dashboard</mat-icon>
-        <span matListItemTitle>Home</span>
+        <span matListItemTitle>Dashboard</span>
       </a>
       <a
         mat-list-item
@@ -83,6 +83,15 @@
       >
         <mat-icon matListItemIcon>fact_check</mat-icon>
         <span matListItemTitle>Status Lists</span>
+      </a>
+      <a
+        mat-list-item
+        routerLink="/audit"
+        routerLinkActive="active-link"
+        data-testid="nav-audit"
+      >
+        <mat-icon matListItemIcon>history</mat-icon>
+        <span matListItemTitle>Audit Trail</span>
       </a>
     </mat-nav-list>
   </mat-sidenav>
