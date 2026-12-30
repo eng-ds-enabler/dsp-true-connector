@@ -84,6 +84,8 @@ test.describe('DCP Issuer Credential Requests UI', () => {
     await expect(page.getByTestId('detail-credential-ids')).toContainText('urn:uuid:membership-cred');
 
     await page.getByTestId('approve-request-btn').click();
+    await page.getByRole('button', { name: 'Additional Custom Claims (JSON)' }).click();
+    await expect(page.getByTestId('approve-custom-claims')).toBeVisible();
     await page.getByTestId('approve-custom-claims').fill('{invalid');
     await page.getByTestId('confirm-approve-btn').click();
     await expect(page.getByTestId('approve-dialog-error')).toContainText('Invalid JSON');
