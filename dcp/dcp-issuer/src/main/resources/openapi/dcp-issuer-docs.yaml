@@ -5,6 +5,12 @@ tags:
       Administrative operations for managing DCP credential issuance requests, revoking status list entries,
       and verifying UI administrator sessions. All operations require HTTP Basic authentication with a user
       configured in dcp.admin.users holding the DCP_ISSUER_ADMIN authority.
+  CredentialDefinitionAPIController:
+    name: Verifiable Credential Definitions
+    description: >-
+      Administrative CRUD and lifecycle management for Issuer Verifiable Credential definitions (DRAFT, ACTIVE,
+      REVOKED), hybrid claim rules, protocol options, and issued credential inspection. All operations require
+      HTTP Basic authentication with a user configured in dcp.admin.users holding the DCP_ISSUER_ADMIN authority.
   IssuerKeyRotationAPIController:
     name: Key Management
     description: >-
@@ -83,6 +89,78 @@ schemas:
   DcpErrorResponse:
     error: Lower-case HTTP status identifier (for example bad_request, unauthorized, not_found).
     message: Generic HTTP reason phrase without internal exception details.
+  DcpValidationErrorResponse:
+    status: HTTP status code.
+    error: HTTP status reason phrase.
+    detail: Safe, user-facing explanation of the validation or conflict error.
+    fieldErrors: Optional map of field paths to validation error messages.
+  ClaimRuleDto:
+    name: Claim property name inside credentialSubject (reserved key id is forbidden).
+    required: True when the claim must be present at credential issuance time.
+    overridable: True when approval-time customClaims may override a default claim value.
+    allowedValues: Optional list of permitted claim values (empty means unrestricted).
+    pattern: Optional regular expression pattern that claim values must match.
+  CreateCredentialDefinitionRequest:
+    id: Optional explicit credential definition ID (auto-generated urn:uuid when omitted).
+    credentialType: Verifiable Credential type name (for example MembershipCredential).
+    credentialSchema: URI referencing the credential JSON Schema in the Verifiable Data Registry.
+    offerReason: Reason for offering this credential advertised in IssuerMetadata (for example issuance).
+    bindingMethods: Supported DID binding methods (defaults to did:web).
+    profile: DCP profile spec alias (vc20-bssl/jwt or vc11-sl2021/jwt).
+    issuancePolicy: Optional ODRL or Presentation Exchange issuance policy object.
+    defaultClaims: Optional map of fixed or default claims embedded in credentialSubject.
+    claimRules: Optional list of hybrid claim validation and override rules.
+  UpdateCredentialDefinitionRequest:
+    credentialType: Verifiable Credential type name.
+    credentialSchema: URI referencing the credential JSON Schema.
+    offerReason: Reason for offering this credential advertised in IssuerMetadata.
+    bindingMethods: Supported DID binding methods.
+    profile: DCP profile spec alias (vc20-bssl/jwt or vc11-sl2021/jwt).
+    issuancePolicy: Optional ODRL or Presentation Exchange issuance policy object.
+    defaultClaims: Optional map of fixed or default claims embedded in credentialSubject.
+    claimRules: Optional list of hybrid claim validation and override rules.
+  CredentialDefinitionResponse:
+    id: Unique stable URI identifier of the credential definition (matches CredentialObject.id in IssuerMetadata).
+    credentialType: Verifiable Credential type name.
+    credentialSchema: URI referencing the credential JSON Schema.
+    offerReason: Reason for offering this credential advertised in IssuerMetadata.
+    bindingMethods: Supported DID binding methods.
+    profile: DCP profile spec alias (vc20-bssl/jwt or vc11-sl2021/jwt).
+    issuancePolicy: Optional issuance policy object.
+    defaultClaims: Default claims embedded in credentialSubject.
+    claimRules: Hybrid claim validation and override rules.
+    status: Current lifecycle state (DRAFT, ACTIVE, or REVOKED).
+    createdAt: UTC timestamp when the definition was created.
+    updatedAt: UTC timestamp when the definition was last modified.
+    activatedAt: UTC timestamp when the definition was activated, or null.
+    revokedAt: UTC timestamp when the definition was revoked, or null.
+    issuedCount: Total number of credentials issued from this definition.
+    activeIssuedCount: Number of non-revoked credentials issued from this definition.
+    revokedIssuedCount: Number of revoked credentials issued from this definition.
+    pendingRequestCount: Number of open (PENDING or RECEIVED) requests referencing this definition.
+    editable: True when the definition is DRAFT, never issued, and has no open requests.
+    nonEditableReason: Human-readable explanation when editable is false, or null.
+    deleteAction: Action executed by DELETE (HARD_DELETE when unissued, CASCADE_REVOKE when issued).
+  CredentialOptionsResponse:
+    profiles: Supported DCP profile spec aliases.
+    defaultProfile: Recommended default DCP profile spec alias.
+    bindingMethods: Supported DID binding methods.
+  IssuedCredentialResponse:
+    id: Unique identifier of the issued credential ledger record.
+    credentialDefinitionId: Identifier of the source CredentialDefinition.
+    credentialType: Verifiable Credential type name.
+    requestId: Issuer PID of the CredentialRequest that produced this issuance.
+    holderDid: Decentralized Identifier (DID) of the holder.
+    profile: DCP profile spec alias used to issue the credential.
+    statusListId: Identifier of the status list holding this credential's revocation bit.
+    statusListIndex: Zero-based index allocated in the status list.
+    issuedClaims: Snapshot of subject claims embedded in the issued credential.
+    issuedAt: UTC timestamp when the credential was issued.
+    revoked: True when the credential has been revoked.
+    revokedAt: UTC timestamp when the credential was revoked, or null.
+  DeleteCredentialDefinitionResponse:
+    action: Outcome of the delete operation (REVOKED when cascade-revoked).
+    revokedCount: Number of issued credential status list entries newly revoked.
 
 operations:
   currentUser:
@@ -337,3 +415,153 @@ operations:
         description: DID document returned in JSON format.
       "404":
         description: No root DID document is exposed for the current deployment configuration.
+
+  listCredentialDefinitions:
+    summary: List Verifiable Credential definitions
+    description: >-
+      Returns credential definitions owned by the Issuer ordered newest first, including issuance counts and
+      computed UI edit/delete guard metadata. Supply optional status (DRAFT, ACTIVE, or REVOKED) to filter.
+    responses:
+      "200":
+        description: List of credential definitions returned.
+      "400":
+        description: The supplied status query parameter is not a valid CredentialDefinitionStatus value.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+
+  getCredentialDefinitionOptions:
+    summary: Get supported credential definition protocol options
+    description: >-
+      Returns supported DCP profile spec aliases, recommended default profile, and supported DID binding
+      methods so administrative clients do not hardcode protocol constants.
+    responses:
+      "200":
+        description: Supported protocol options returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+
+  getCredentialDefinitionById:
+    summary: Get Verifiable Credential definition details
+    description: >-
+      Returns full configuration, hybrid claim rules, issuance counts, and edit/delete guard flags for a
+      single credential definition identified by id.
+    responses:
+      "200":
+        description: Credential definition details returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+
+  listIssuedCredentialsForDefinition:
+    summary: List issued credentials for a definition
+    description: >-
+      Returns ledger records of all credentials issued from the given credential definition ordered newest
+      first, including holder DID, embedded claims, status list coordinates, and revocation status.
+    responses:
+      "200":
+        description: List of issued credential ledger records returned.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+
+  createCredentialDefinition:
+    summary: Create a draft Verifiable Credential definition
+    description: >-
+      Creates a new credential definition in DRAFT state (hidden from IssuerMetadata until activated).
+      Auto-generates a urn:uuid identifier when id is omitted and emits CREDENTIAL_DEFINITION_CREATED.
+    responses:
+      "201":
+        description: Credential definition created in DRAFT state; Location header points to the new resource.
+      "400":
+        description: Validation failed (missing required field, unsupported profile, reserved key id, or invalid claim rule).
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "409":
+        description: A credential definition with the supplied id already exists.
+
+  updateCredentialDefinition:
+    summary: Update a draft Verifiable Credential definition
+    description: >-
+      Updates an existing credential definition. Allowed only when status is DRAFT, no credentials have
+      ever been issued from this definition, and no open PENDING/RECEIVED requests reference it.
+      Emits CREDENTIAL_DEFINITION_UPDATED.
+    responses:
+      "200":
+        description: Credential definition updated.
+      "400":
+        description: Validation failed on the update payload.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+      "409":
+        description: Definition is ACTIVE, REVOKED, already issued, or referenced by open requests.
+
+  activateCredentialDefinition:
+    summary: Activate a Verifiable Credential definition
+    description: >-
+      Transitions a DRAFT credential definition to ACTIVE, publishing it in GET /issuer/metadata and
+      enabling credential issuance. Emits CREDENTIAL_DEFINITION_ACTIVATED.
+    responses:
+      "200":
+        description: Credential definition activated (or already ACTIVE).
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+      "409":
+        description: Permanently REVOKED definitions cannot be reactivated.
+
+  deactivateCredentialDefinition:
+    summary: Deactivate a Verifiable Credential definition
+    description: >-
+      Transitions an ACTIVE credential definition back to DRAFT, removing it from GET /issuer/metadata.
+      Emits CREDENTIAL_DEFINITION_DEACTIVATED.
+    responses:
+      "200":
+        description: Credential definition deactivated to DRAFT (or already DRAFT).
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+      "409":
+        description: Permanently REVOKED definitions cannot be deactivated.
+
+  deleteOrRevokeCredentialDefinition:
+    summary: Delete or cascade-revoke a Verifiable Credential definition
+    description: >-
+      Permanently hard-deletes an unissued definition (204 No Content, emitting CREDENTIAL_DEFINITION_DELETED)
+      when no open requests reference it. When one or more credentials have been issued, batch-revokes all
+      active issued credentials in their status lists, marks the definition REVOKED, removes it from
+      IssuerMetadata, emits CREDENTIAL_DEFINITION_REVOKED, and returns 200 OK with the revoked count.
+    responses:
+      "200":
+        description: Issued credentials cascade-revoked and definition marked REVOKED.
+      "204":
+        description: Unissued credential definition permanently deleted.
+      "401":
+        description: Missing or invalid HTTP Basic credentials.
+      "403":
+        description: Authenticated user lacks the DCP_ISSUER_ADMIN authority.
+      "404":
+        description: Credential definition with the given id does not exist.
+      "409":
+        description: Unissued definition cannot be deleted while open PENDING/RECEIVED requests reference it.
