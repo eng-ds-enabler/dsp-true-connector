@@ -9,25 +9,22 @@ import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
 import it.eng.dcp.common.model.IssuerMetadata;
-import it.eng.dcp.issuer.config.CredentialMetadataConfig;
-import it.eng.dcp.issuer.config.CredentialMetadataConfigLoader;
 import it.eng.dcp.issuer.config.IssuerProperties;
+import it.eng.dcp.issuer.model.CredentialDefinition;
+import it.eng.dcp.issuer.model.CredentialDefinitionStatus;
+import it.eng.dcp.issuer.repository.CredentialDefinitionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.ResourceLoader;
 
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
-import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -59,11 +56,15 @@ class IssuerMetadataSchemaTest {
         return factory.getSchema(SchemaLocation.of(ISSUER_METADATA_SCHEMA), config);
     }
 
-    private static CredentialMetadataService serviceFor(CredentialMetadataConfig config) {
+    private static CredentialMetadataService serviceFor(List<CredentialDefinition> activeDefinitions) {
         IssuerProperties issuerProperties = mock(IssuerProperties.class);
         when(issuerProperties.getConnectorDid()).thenReturn("did:web:localhost%3A8084:issuer");
-        when(issuerProperties.getSupportedProfiles()).thenReturn(List.of("vc20-bssl/jwt"));
-        return new CredentialMetadataService(issuerProperties, config);
+        IssuerIdentity issuerIdentity = mock(IssuerIdentity.class);
+        when(issuerIdentity.participantContextId()).thenReturn("default");
+        CredentialDefinitionRepository repository = mock(CredentialDefinitionRepository.class);
+        when(repository.findByParticipantContextIdAndStatusOrderByCreatedAtDesc(
+                "default", CredentialDefinitionStatus.ACTIVE)).thenReturn(activeDefinitions);
+        return new CredentialMetadataService(issuerProperties, issuerIdentity, repository);
     }
 
     private Set<ValidationMessage> validate(IssuerMetadata metadata) throws Exception {
@@ -71,41 +72,40 @@ class IssuerMetadataSchemaTest {
         return issuerMetadataSchema().validate(json);
     }
 
-    /**
-     * Every shipped copy of the credential metadata configuration, relative to the dcp-issuer module.
-     *
-     * @return the file paths
-     */
-    static Stream<String> shippedConfigurations() {
-        return Stream.of(
-                "src/main/resources/credential-metadata-configuration.properties",
-                "src/test/resources/credential-metadata-configuration.properties",
-                "../dcp-e2e-tests/src/test/resources/credential-metadata-configuration.properties",
-                "../../ci/docker/issuer/config/credential-metadata-configuration.properties");
-    }
+    @Test
+    @DisplayName("Metadata built from shipped initial-credential-definitions.json passes the published schema")
+    void shippedSeedDefinitionsAreSchemaValid() throws Exception {
+        CredentialDefinitionRepository seedRepo = mock(CredentialDefinitionRepository.class);
+        List<CredentialDefinition> seeded = new ArrayList<>();
+        when(seedRepo.countByParticipantContextId("default")).thenReturn(0L);
+        when(seedRepo.save(any(CredentialDefinition.class))).thenAnswer(inv -> {
+            CredentialDefinition def = inv.getArgument(0);
+            seeded.add(def);
+            return def;
+        });
+        IssuerIdentity identity = mock(IssuerIdentity.class);
+        when(identity.participantContextId()).thenReturn("default");
+        ResourceLoader loader = mock(ResourceLoader.class);
+        when(loader.getResource("classpath:initial-credential-definitions.json"))
+                .thenReturn(new ClassPathResource("initial-credential-definitions.json"));
 
-    @ParameterizedTest
-    @MethodSource("shippedConfigurations")
-    @DisplayName("Metadata built from each shipped configuration passes startup validation and the published schema")
-    void shippedConfigurationIsSchemaValid(String path) throws Exception {
-        Properties properties = new Properties();
-        try (InputStream in = Files.newInputStream(Path.of(path))) {
-            properties.load(in);
-        }
-        CredentialMetadataService service = serviceFor(new CredentialMetadataConfigLoader().parse(properties));
-        assertDoesNotThrow(service::validateSupportedCredentials);
+        new CredentialDefinitionBootstrap(
+                seedRepo, identity, loader, mapper, "classpath:initial-credential-definitions.json").seedIfEmpty();
 
-        IssuerMetadata metadata = service.buildIssuerMetadata();
+        List<CredentialDefinition> active = seeded.stream()
+                .filter(d -> d.getStatus() == CredentialDefinitionStatus.ACTIVE)
+                .toList();
+        IssuerMetadata metadata = serviceFor(active).buildIssuerMetadata();
         Set<ValidationMessage> errors = validate(metadata);
 
-        assertFalse(metadata.getCredentialsSupported().isEmpty(), path + " defines no credentials");
-        assertTrue(errors.isEmpty(), () -> path + ": schema violations " + errors);
+        assertFalse(metadata.getCredentialsSupported().isEmpty(), "Seed file defines no active credentials");
+        assertTrue(errors.isEmpty(), () -> "Schema violations: " + errors);
     }
 
     @Test
     @DisplayName("Metadata with no supported credentials is valid against the published schema")
     void emptyConfigurationIsSchemaValid() throws Exception {
-        Set<ValidationMessage> errors = validate(serviceFor(new CredentialMetadataConfig()).buildIssuerMetadata());
+        Set<ValidationMessage> errors = validate(serviceFor(List.of()).buildIssuerMetadata());
 
         assertTrue(errors.isEmpty(), () -> "Schema violations: " + errors);
     }
@@ -113,15 +113,19 @@ class IssuerMetadataSchemaTest {
     @Test
     @DisplayName("An entry without offerReason violates the published schema")
     void entryWithoutOfferReasonIsSchemaInvalid() throws Exception {
-        CredentialMetadataConfig config = new CredentialMetadataConfig();
-        CredentialMetadataConfig.CredentialConfig entry = new CredentialMetadataConfig.CredentialConfig();
-        entry.setId("id-1");
-        entry.setCredentialType("MembershipCredential");
-        entry.setCredentialSchema("https://example.com/schemas/membership.json");
-        entry.setProfile("vc20-bssl/jwt");
-        config.getSupported().add(entry);
+        IssuerMetadata.CredentialObject entry = IssuerMetadata.CredentialObject.Builder.newInstance()
+                .id("urn:uuid:550e8400-e29b-41d4-a716-446655440099")
+                .credentialType("MembershipCredential")
+                .credentialSchema("https://example.com/schemas/membership.json")
+                .bindingMethods(List.of("did:web"))
+                .profile("vc20-bssl/jwt")
+                .build();
+        IssuerMetadata metadata = IssuerMetadata.Builder.newInstance()
+                .issuer("did:web:localhost%3A8084:issuer")
+                .credentialsSupported(List.of(entry))
+                .build();
 
-        Set<ValidationMessage> errors = validate(serviceFor(config).buildIssuerMetadata());
+        Set<ValidationMessage> errors = validate(metadata);
 
         assertTrue(errors.stream().anyMatch(e -> e.getMessage().contains("offerReason")), () -> "Got: " + errors);
     }
