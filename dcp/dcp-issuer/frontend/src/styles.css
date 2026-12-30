@@ -38,16 +38,16 @@ p {
 
 a {
   text-decoration: none;
-  color: #8a9eed;
+  color: #3f51b5;
 }
 
 .mat-toolbar.mat-primary {
-  background-color: #8a9eed;
+  background-color: #3f51b5;
   color: #ffffff;
 }
 
 .snackbar-success .mdc-snackbar__surface {
-  background-color: #8a9eed !important;
+  background-color: #3f51b5 !important;
   border-radius: 12px !important;
 }
 

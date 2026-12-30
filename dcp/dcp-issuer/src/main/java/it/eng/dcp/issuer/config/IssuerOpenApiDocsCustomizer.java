@@ -4,6 +4,7 @@ import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.tags.Tag;
 import org.slf4j.Logger;
@@ -87,7 +88,7 @@ public final class IssuerOpenApiDocsCustomizer
         setStringProperty(properties, "description", operation::setDescription);
         if (properties.containsKey("responses")) {
             readResponses(properties.get("responses"), handlerMethod.getMethod().getName())
-                    .ifPresent(operation::setResponses);
+                    .ifPresent(documentedResponses -> mergeResponses(operation, documentedResponses));
         }
         operation.setTags(List.of(resolveTagName(handlerMethod.getBeanType().getSimpleName())));
         return operation;
@@ -158,6 +159,36 @@ public final class IssuerOpenApiDocsCustomizer
         } else if (value != null) {
             LOGGER.warn("Ignoring non-string OpenAPI operation property {}", key);
         }
+    }
+
+    private void mergeResponses(final Operation operation, final ApiResponses documentedResponses) {
+        ApiResponses existingResponses = operation.getResponses();
+        if (existingResponses == null) {
+            operation.setResponses(documentedResponses);
+            return;
+        }
+        documentedResponses.forEach((statusCode, documentedResponse) -> {
+            if (documentedResponse == null) {
+                return;
+            }
+            ApiResponse existingResponse = existingResponses.get(statusCode);
+            if (existingResponse == null) {
+                existingResponses.addApiResponse(statusCode, documentedResponse);
+                return;
+            }
+            if (documentedResponse.getDescription() != null && !documentedResponse.getDescription().isBlank()) {
+                existingResponse.setDescription(documentedResponse.getDescription());
+            }
+            if (existingResponse.getContent() == null && documentedResponse.getContent() != null) {
+                existingResponse.setContent(documentedResponse.getContent());
+            }
+            if (existingResponse.getHeaders() == null && documentedResponse.getHeaders() != null) {
+                existingResponse.setHeaders(documentedResponse.getHeaders());
+            }
+            if (existingResponse.getLinks() == null && documentedResponse.getLinks() != null) {
+                existingResponse.setLinks(documentedResponse.getLinks());
+            }
+        });
     }
 
     private Optional<ApiResponses> readResponses(final Object value, final String operationId) {

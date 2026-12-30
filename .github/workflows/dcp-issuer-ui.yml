@@ -80,12 +80,13 @@ jobs:
           ISSUER_ADMIN_USERNAME: issuer-admin
           ISSUER_ADMIN_PASSWORD: test-admin-password
         run: |
-          mkdir -p /tmp/dcp-issuer-static/ui
+          mkdir -p /tmp/dcp-issuer-static/ui /tmp/dcp-issuer-signing
           cp -r dcp/dcp-issuer/frontend/dist/dcp-issuer-ui/browser/* /tmp/dcp-issuer-static/ui/
+          cp dcp/dcp-issuer/src/main/resources/eckey-issuer.p12 /tmp/dcp-issuer-signing/eckey-issuer.p12
           cp dcp/dcp-issuer/src/main/resources/credential-metadata-configuration.properties dcp/dcp-issuer/target/
           nohup java -jar dcp/dcp-issuer/target/dcp-issuer-exec.jar \
             --spring.config.additional-location=file:dcp/dcp-issuer/src/main/resources/ \
-            --dcp.keystore.path=file:dcp/dcp-issuer/src/main/resources/eckey-issuer.p12 \
+            --dcp.keystore.path=/tmp/dcp-issuer-signing/eckey-issuer.p12 \
             --spring.ssl.bundle.jks.connector.keystore.location=file:dcp/dcp-issuer/src/main/resources/dcp-issuer.p12 \
             --spring.ssl.bundle.jks.connector.truststore.location=file:dcp/dcp-issuer/src/main/resources/dsp-truststore.p12 \
             --dcp.security.ui.enabled=true \

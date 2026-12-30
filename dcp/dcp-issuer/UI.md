@@ -72,8 +72,9 @@ docker run -d --name dcp-issuer-mongo --network dcp-issuer-net mongo:7
 # Start dcp-issuer (backend + UI on http://localhost:8084)
 docker run -d --name dcp-issuer --network dcp-issuer-net -p 8084:8084 \
   -v "$(pwd)/dcp/dcp-issuer/src/main/resources:/config:ro" \
+  -v dcp-issuer-signing:/home/nobody/data/dcp \
   -e SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/ \
-  -e DCP_KEYSTORE_PATH=file:/config/eckey-issuer.p12 \
+  -e DCP_KEYSTORE_PATH=/home/nobody/data/dcp/issuer-signing.p12 \
   -e SPRING_SSL_BUNDLE_JKS_CONNECTOR_KEYSTORE_LOCATION=file:/config/dcp-issuer.p12 \
   -e SPRING_SSL_BUNDLE_JKS_CONNECTOR_TRUSTSTORE_LOCATION=file:/config/dsp-truststore.p12 \
   -e SPRING_DATA_MONGODB_HOST=dcp-issuer-mongo \

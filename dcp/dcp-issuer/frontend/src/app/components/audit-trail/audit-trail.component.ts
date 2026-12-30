@@ -44,8 +44,8 @@ export class AuditTrailComponent implements OnInit {
     { value: '', label: 'All event types' },
     { value: 'CREDENTIAL_REQUEST_RECEIVED', label: 'Credential Request Received' },
     { value: 'CREDENTIAL_APPROVED', label: 'Credential Approved' },
-    { value: 'CREDENTIAL_ISSUED', label: 'Credential Issued' },
-    { value: 'CREDENTIAL_REJECTED', label: 'Credential Rejected' },
+    { value: 'CREDENTIAL_DELIVERED', label: 'Credential Delivered' },
+    { value: 'CREDENTIAL_DENIED', label: 'Credential Denied' },
     { value: 'CREDENTIAL_REVOKED', label: 'Credential Revoked' },
     { value: 'KEY_ROTATED', label: 'Key Rotated' },
   ];

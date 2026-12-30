@@ -42,6 +42,7 @@ public class IssuerKeyRotationAPIController {
      */
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<List<SigningKeyResponse>> listKeys() {
+        issuerIdentity.signingKey();
         List<SigningKeyResponse> keys = keyMetadataRepository
                 .findByParticipantContextIdOrderByCreatedAtDesc(issuerIdentity.participant().id())
                 .stream()

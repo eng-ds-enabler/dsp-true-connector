@@ -26,7 +26,7 @@ import java.util.Map;
  * Configures property-gated OpenAPI documentation for DCP Issuer endpoints.
  */
 @Configuration
-@ConditionalOnProperty(prefix = "springdoc.swagger-ui", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = "springdoc.api-docs", name = "enabled", havingValue = "true")
 public class IssuerOpenApiConfig {
 
     private static final String BASIC_AUTH_SCHEME = "basicAuth";

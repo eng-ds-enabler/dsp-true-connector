@@ -68,7 +68,7 @@ schemas:
     createdAt: UTC timestamp when the status list was created.
   AuditEventResponse:
     id: Unique audit event identifier.
-    eventType: DCP audit event type (for example CREDENTIAL_APPROVED, CREDENTIAL_REJECTED, CREDENTIAL_REVOKED).
+    eventType: DCP audit event type (for example CREDENTIAL_APPROVED, CREDENTIAL_DELIVERED, CREDENTIAL_DENIED, CREDENTIAL_REVOKED).
     timestamp: UTC timestamp when the event was recorded.
     description: Human-readable summary of the audited operation.
     source: Emitting component (for example issuer).

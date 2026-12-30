@@ -16,7 +16,7 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_DATA_MONGODB_PORT=27017
       - SPRING_DATA_MONGODB_DATABASE=issuer_db
-      - DCP_KEYSTORE_PATH=file:/config/eckey-issuer.p12
+      - DCP_KEYSTORE_PATH=/home/nobody/data/dcp/issuer-signing.p12
       - DCP_KEYSTORE_PASSWORD=password
       - DCP_KEYSTORE_ALIAS=issuer
       - SPRING_SSL_BUNDLE_JKS_CONNECTOR_KEYSTORE_LOCATION=file:/config/dcp-issuer.p12

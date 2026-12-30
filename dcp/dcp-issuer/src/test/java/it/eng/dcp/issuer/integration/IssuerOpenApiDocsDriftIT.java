@@ -73,6 +73,12 @@ class IssuerOpenApiDocsDriftIT extends BaseIssuerIntegrationTest {
             });
         }
         assertAllTagsHaveDescriptions(openApi);
+
+        JsonNode listKeys200 = paths.path("/api/issuer/key").path("get").path("responses").path("200");
+        assertFalse(listKeys200.path("description").asText().isBlank(),
+                "Expected YAML description on GET /api/issuer/key 200 response");
+        assertTrue(listKeys200.path("content").path("application/json").has("schema"),
+                "Expected generated response schema to be preserved on GET /api/issuer/key 200 response");
     }
 
     @Test
