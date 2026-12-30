@@ -4,6 +4,7 @@ import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialStatus;
 import org.springframework.data.repository.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -47,5 +48,16 @@ public interface CredentialRequestRepository extends Repository<CredentialReques
      * @return the request if present
      */
     Optional<CredentialRequest> findByParticipantContextIdAndHolderPid(String participantContextId, String holderPid);
+
+    /**
+     * Counts credential requests in the given statuses that reference a specific credential definition ID.
+     *
+     * @param participantContextId the participant context ID
+     * @param credentialId the credential object ID
+     * @param statuses the request statuses to match (for example PENDING and RECEIVED)
+     * @return number of matching requests
+     */
+    long countByParticipantContextIdAndCredentialIdsContainingAndStatusIn(
+            String participantContextId, String credentialId, Collection<CredentialStatus> statuses);
 }
 
