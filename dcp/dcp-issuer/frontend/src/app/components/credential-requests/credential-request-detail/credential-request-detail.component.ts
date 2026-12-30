@@ -88,10 +88,14 @@ export class CredentialRequestDetailComponent implements OnInit {
 
     const dialogRef = this.dialog.open<
       ApproveRequestDialogComponent,
-      { requestId: string },
+      { requestId: string; credentialIds: string[] },
       ApproveRequestPayload
     >(ApproveRequestDialogComponent, {
-      data: { requestId: this.request.issuerPid },
+      data: {
+        requestId: this.request.issuerPid,
+        credentialIds: this.request.credentialIds || [],
+      },
+      width: '540px',
     });
 
     dialogRef.afterClosed().subscribe((payload) => {
