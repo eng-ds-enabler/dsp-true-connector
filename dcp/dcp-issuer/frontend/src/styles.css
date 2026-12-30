@@ -1,0 +1,93 @@
+/* Global styles matching dsp-true-connector-ui */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body {
+  margin: 0;
+  font-family: Roboto, "Helvetica Neue", sans-serif;
+  background-color: #f4f6f9;
+}
+
+h1 {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #8b1e74;
+}
+
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #383838;
+}
+
+p {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 400;
+  font-size: 14px;
+  color: #646464;
+}
+
+a {
+  text-decoration: none;
+  color: #3f51b5;
+}
+
+.mat-toolbar.mat-primary {
+  background-color: #3f51b5;
+  color: #ffffff;
+}
+
+.snackbar-success .mdc-snackbar__surface {
+  background-color: #3f51b5 !important;
+  border-radius: 12px !important;
+}
+
+.snackbar-success .mdc-snackbar__label,
+.snackbar-success .mdc-button__label {
+  color: #ffffff !important;
+}
+
+.snackbar-error .mdc-snackbar__surface {
+  background-color: #b13636 !important;
+  border-radius: 12px !important;
+}
+
+.snackbar-error .mdc-snackbar__label,
+.snackbar-error .mdc-button__label {
+  color: #ffffff !important;
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.status-received,
+.status-pending {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.status-issued {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.status-rejected {
+  background-color: #fee2e2;
+  color: #991b1b;
+}

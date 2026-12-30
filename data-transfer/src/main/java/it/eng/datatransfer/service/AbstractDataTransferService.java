@@ -132,20 +132,6 @@ public abstract class AbstractDataTransferService implements TransferProcessStra
     }
 
     /**
-     * If TransferProcess for given consumerPid and providerPid exists and state is STARTED.<br>
-     * Note: those 2 Pid's are not to be mixed with Contract Negotiation ones. They are unique
-     *
-     * @param consumerPid consumerPid to search by
-     * @param providerPid providerPid to search by
-     * @return true if there is transferProcess with state STARTED for consumerPid and providerPid
-     */
-    public boolean isDataTransferStarted(String consumerPid, String providerPid) {
-        return transferProcessRepository.findByConsumerPidAndProviderPid(consumerPid, providerPid)
-                .map(tp -> TransferState.STARTED.equals(tp.getState()))
-                .orElse(false);
-    }
-
-    /**
      * Initiate data transfer.
      *
      * @param transferRequestMessage message
@@ -470,7 +456,7 @@ public abstract class AbstractDataTransferService implements TransferProcessStra
     }
 
     protected void checkSupportedFormats(TransferProcess transferProcess, String format) {
-        String response = okHttpRestClient.sendInternalRequest(ApiEndpoints.CATALOG_DATASETS_V1 + "/"
+        String response = okHttpRestClient.sendInternalRequest(ApiEndpoints.INTERNAL_DATASETS_V1 + "/"
                         + transferProcess.getDatasetId() + "/formats",
                 HttpMethod.GET,
                 null);

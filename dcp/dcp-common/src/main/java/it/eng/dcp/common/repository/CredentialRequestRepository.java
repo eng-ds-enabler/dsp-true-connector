@@ -1,31 +1,51 @@
 package it.eng.dcp.common.repository;
 
 import it.eng.dcp.common.model.CredentialRequest;
-import org.springframework.data.mongodb.repository.MongoRepository;
-import org.springframework.stereotype.Repository;
+import it.eng.dcp.common.model.CredentialStatus;
+import org.springframework.data.repository.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Repository for managing CredentialRequest entities in MongoDB.
  */
-@Repository
-public interface CredentialRequestRepository extends MongoRepository<CredentialRequest, String> {
+public interface CredentialRequestRepository extends Repository<CredentialRequest, String>, CredentialRequestWriter {
 
     /**
-     * Find a credential request by issuer PID.
+     * Finds all issuer requests within one participant context ordered newest first.
      *
-     * @param issuerPid The issuer PID to search for
-     * @return Optional containing the credential request if found
+     * @param participantContextId the participant context ID
+     * @return requests ordered by creation time descending
      */
-    Optional<CredentialRequest> findByIssuerPid(String issuerPid);
+    List<CredentialRequest> findByParticipantContextIdOrderByCreatedAtDesc(String participantContextId);
 
     /**
-     * Find a credential request by holder PID.
+     * Finds issuer requests within one participant context matching a status ordered newest first.
      *
-     * @param holderPid The holder PID to search for
-     * @return Optional containing the credential request if found
+     * @param participantContextId the participant context ID
+     * @param status the request status filter
+     * @return matching requests ordered by creation time descending
      */
-    Optional<CredentialRequest> findByHolderPid(String holderPid);
+    List<CredentialRequest> findByParticipantContextIdAndStatusOrderByCreatedAtDesc(
+            String participantContextId, CredentialStatus status);
+
+    /**
+     * Finds an issuer request within one participant context.
+     *
+     * @param participantContextId the participant context ID
+     * @param issuerPid the issuer PID
+     * @return the request if present
+     */
+    Optional<CredentialRequest> findByParticipantContextIdAndIssuerPid(String participantContextId, String issuerPid);
+
+    /**
+     * Finds a holder request within one participant context.
+     *
+     * @param participantContextId the participant context ID
+     * @param holderPid the holder PID
+     * @return the request if present
+     */
+    Optional<CredentialRequest> findByParticipantContextIdAndHolderPid(String participantContextId, String holderPid);
 }
 

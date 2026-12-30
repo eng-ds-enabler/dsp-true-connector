@@ -20,6 +20,10 @@
         <maven.build.timestamp.format>dd-MM-yyyy</maven.build.timestamp.format>
         <!-- Spring Boot -->
         <spring.boot.version>3.5.11</spring.boot.version>
+        <!-- Springdoc OpenAPI -->
+        <springdoc-openapi-starter-webmvc-ui.version>2.8.17</springdoc-openapi-starter-webmvc-ui.version>
+        <!-- Swagger annotations (@Hidden) for protocol modules - keep aligned with the version springdoc brings -->
+        <swagger-annotations.version>2.2.47</swagger-annotations.version>
         <!-- Tomcat - override Boot BOM (CVE-2025-24813 and others) -->
         <tomcat.version>10.1.50</tomcat.version>
         <!-- Jackson - override Boot BOM (GHSA-72hv-8253-57qq DoS in async parser) -->
@@ -36,6 +40,8 @@
         <json-smart.version>2.5.2</json-smart.version>
         <!-- Nimbus JOSE+JWT - override Boot BOM (CVE-2025-53864 deeply nested JSON DoS) -->
         <nimbus-jose-jwt.version>10.0.2</nimbus-jose-jwt.version>
+        <!-- JSON Schema validation in tests (DCP message schemas) -->
+        <json-schema-validator.version>1.5.8</json-schema-validator.version>
         <!-- AWS SDK -->
         <aws.sdk.version>2.31.16</aws.sdk.version>
         <aws.crt.version>0.36.3</aws.crt.version>
@@ -59,10 +65,9 @@
         <testcontainers-keycloak.version>4.1.1</testcontainers-keycloak.version>
         <!-- DSP TCK -->
         <dsp.tck.version>1.0.0-RC5</dsp.tck.version>
-        <!-- Apache SSHD - upgrade to 2.14.0 (latest stable, resolves IDEA vulnerability warnings) -->
-        <sshd.version>2.14.0</sshd.version>
-        <!-- Apache MINA -->
-        <mina.version>2.2.4</mina.version>
+        <!-- JUnit 5 - override Boot BOM (5.12.x) to match dsp-tck 1.0.0-RC5, which relies on JUnit 5.13
+             closing AutoCloseable resources (e.g. DefaultCallbackEndpoint) in ExtensionContext.Store -->
+        <junit.version>5.13.4</junit.version>
         <!-- Commons IO -->
         <commons-io.version>2.14.0</commons-io.version>
     </properties>
@@ -78,6 +83,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Must appear before spring-boot-starter-parent so JUnit 5.13.4 wins BOM mediation -->
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-starter-parent</artifactId>
@@ -98,13 +111,18 @@
                 </exclusions>
             </dependency>
             <dependency>
-                <groupId>it.eng</groupId>
-                <artifactId>tools</artifactId>
-                <version>${revision}</version>
+                <groupId>org.springdoc</groupId>
+                <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+                <version>${springdoc-openapi-starter-webmvc-ui.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-annotations-jakarta</artifactId>
+                <version>${swagger-annotations.version}</version>
             </dependency>
             <dependency>
                 <groupId>it.eng</groupId>
-                <artifactId>dcp</artifactId>
+                <artifactId>tools</artifactId>
                 <version>${revision}</version>
             </dependency>
 
@@ -311,6 +329,11 @@
                 <artifactId>nimbus-jose-jwt</artifactId>
                 <version>${nimbus-jose-jwt.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json-schema-validator.version}</version>
+            </dependency>
 
             <!-- Passay -->
             <dependency>
@@ -410,35 +433,6 @@
                 <scope>test</scope>
             </dependency>
 
-            <!-- Apache SSHD -->
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-core</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-sftp</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-scp</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.sshd</groupId>
-                <artifactId>sshd-cli</artifactId>
-                <version>${sshd.version}</version>
-            </dependency>
-
-            <!-- Apache MINA -->
-            <dependency>
-                <groupId>org.apache.mina</groupId>
-                <artifactId>mina-core</artifactId>
-                <version>${mina.version}</version>
-            </dependency>
-
             <!-- Commons IO -->
             <dependency>
                 <groupId>commons-io</groupId>
@@ -535,6 +529,24 @@
                     <groupId>org.springframework.boot</groupId>
                     <artifactId>spring-boot-maven-plugin</artifactId>
                     <version>${spring.boot.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.5.0</version>
+                    <executions>
+                        <execution>
+                            <id>generate-openapi-examples</id>
+                            <phase>process-test-classes</phase>
+                            <goals>
+                                <goal>java</goal>
+                            </goals>
+                            <configuration>
+                                <mainClass>${openapi.examples.generator}</mainClass>
+                                <classpathScope>test</classpathScope>
+                            </configuration>
+                        </execution>
+                    </executions>
                 </plugin>
                 <plugin>
                     <groupId>org.jacoco</groupId>
@@ -696,203 +708,6 @@
     </build>
 
     <profiles>
-        <!-- =====================================================================
-             SonarQube / SAST profile
-             Run locally:  mvn verify sonar:sonar -Psonar -Dsonar.token=<token>
-             CI:           triggered automatically in the security-scan workflow
-             ===================================================================== -->
-        <profile>
-            <id>sonar</id>
-            <activation>
-                <activeByDefault>false</activeByDefault>
-            </activation>
-            <properties>
-                <!-- SonarQube host — override with -Dsonar.host.url=... or env var SONAR_HOST_URL -->
-                <sonar.host.url>http://localhost:9000</sonar.host.url>
-                <!-- Token is expected via -Dsonar.token=<value> or env var SONAR_TOKEN -->
-
-                <!-- Project identity — must match the Project Key you created in the SonarQube UI.
-                     Change sonar.projectKey here if you used a different key when creating
-                     the project; the workflow and dashboard URL derive from this value. -->
-                <sonar.projectKey>dsp-true-connector</sonar.projectKey>
-                <sonar.projectName>DSP True Connector</sonar.projectName>
-
-                <!-- Source / binary -->
-                <sonar.java.source>${java.version}</sonar.java.source>
-                <sonar.sources>src/main/java</sonar.sources>
-                <sonar.tests>src/test/java</sonar.tests>
-
-                <!-- Aggregate JaCoCo XML reports from all sub-modules -->
-                <sonar.coverage.jacoco.xmlReportPaths>
-                    ${project.basedir}/target/site/jacoco/jacoco.xml,
-                    ${project.basedir}/../target/site/jacoco-aggregate/jacoco.xml
-                </sonar.coverage.jacoco.xmlReportPaths>
-
-                <!-- Exclude generated code and test utilities from analysis -->
-                <sonar.exclusions>
-                    **/target/generated-sources/**,
-                    **/target/generated-test-sources/**,
-                    **/*IT.java,
-                    **/*Test.java,
-                    **/test/**
-                </sonar.exclusions>
-
-                <!-- Issue exclusions — mark dev-only config issues at the file level
-                     so they appear as "Won't Fix" rather than noise -->
-                <sonar.issue.ignore.multicriteria>e1,e2</sonar.issue.ignore.multicriteria>
-                <!-- Ignore "disable this" rules on property files that are explicitly dev defaults -->
-                <sonar.issue.ignore.multicriteria.e1.ruleKey>java:S6437</sonar.issue.ignore.multicriteria.e1.ruleKey>
-                <sonar.issue.ignore.multicriteria.e1.resourceKey>**/application-*.properties</sonar.issue.ignore.multicriteria.e1.resourceKey>
-                <sonar.issue.ignore.multicriteria.e2.ruleKey>java:S2068</sonar.issue.ignore.multicriteria.e2.ruleKey>
-                <sonar.issue.ignore.multicriteria.e2.resourceKey>**/application-*.properties</sonar.issue.ignore.multicriteria.e2.resourceKey>
-
-                <!-- Security-focused quality gate: report all OWASP Top 10 and SANS Top 25 -->
-                <sonar.security.hotspots.inheritFromParent>true</sonar.security.hotspots.inheritFromParent>
-            </properties>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.sonarsource.scanner.maven</groupId>
-                        <artifactId>sonar-maven-plugin</artifactId>
-                        <version>5.0.0.4389</version>
-                    </plugin>
-                    <!-- Re-run JaCoCo XML generation so Sonar can read coverage -->
-                    <plugin>
-                        <groupId>org.jacoco</groupId>
-                        <artifactId>jacoco-maven-plugin</artifactId>
-                        <version>${jacoco.version}</version>
-                        <executions>
-                            <execution>
-                                <id>report-xml</id>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>report</goal>
-                                </goals>
-                                <configuration>
-                                    <formats>
-                                        <format>XML</format>
-                                    </formats>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <!-- =====================================================================
-             OWASP Dependency-Check — CVE scan of all (transitive) dependencies
-
-             Default (report-only — scans ALL modules, never halts the reactor):
-               mvn verify -Powasp
-             Single combined report: target/dependency-check/dependency-check-report.html
-
-             Gate mode (fail the build when any CVE meets the CVSS threshold):
-               mvn verify -Powasp -Dowasp.skipCheck=false
-
-             Override CVSS threshold on the CLI:
-               mvn verify -Powasp -Dowasp.skipCheck=false -Dowasp.failBuildOnCVSS=4
-
-             First run downloads NVD data (~10-40 min depending on API key).
-             Subsequent runs use the cache at target/dependency-check-data/ (fast).
-
-             NVD API key (optional but strongly recommended to avoid rate-limiting):
-               -Dnvd.api.key=<your-key>  or  env var NVD_API_KEY
-             Get a free key at: https://nvd.nist.gov/developers/request-an-api-key
-             ===================================================================== -->
-        <profile>
-            <id>owasp</id>
-            <activation>
-                <activeByDefault>false</activeByDefault>
-            </activation>
-            <properties>
-                <!-- CVSS score at or above this threshold fails the build (gate mode only).
-                     7 = HIGH and above.  4 = MEDIUM and above.  11 = never fails. -->
-                <owasp.failBuildOnCVSS>7</owasp.failBuildOnCVSS>
-                <!-- Shared NVD cache — one directory for the whole reactor build -->
-                <owasp.dataDirectory>${maven.multiModuleProjectDirectory}/target/dependency-check-data</owasp.dataDirectory>
-                <!-- skipCheck: true  = report-only, reactor always completes (DEFAULT)
-                                false = fail the build when CVSS threshold is exceeded
-                     Override on CLI: -Dowasp.skipCheck=false                         -->
-                <owasp.skipCheck>true</owasp.skipCheck>
-                <!-- NVD API key — empty default; supply at runtime via -Dnvd.api.key=<key>
-                     or the NVD_API_KEY environment variable.
-                     Get a free key at: https://nvd.nist.gov/developers/request-an-api-key -->
-                <nvd.api.key/>
-            </properties>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.owasp</groupId>
-                        <artifactId>dependency-check-maven</artifactId>
-                        <version>12.1.0</version>
-                        <configuration>
-                            <!-- Shared NVD cache reused across all sub-modules -->
-                            <dataDirectory>${owasp.dataDirectory}</dataDirectory>
-                            <!-- NVD API key — pass via -Dnvd.api.key=... or env NVD_API_KEY -->
-                            <nvdApiKey>${nvd.api.key}</nvdApiKey>
-                            <!-- HTML (human-readable), XML and JSON (CI tooling) -->
-                            <formats>
-                                <format>HTML</format>
-                                <format>XML</format>
-                                <format>JSON</format>
-                            </formats>
-                            <!-- Suppress known false-positives — add entries after triage -->
-                            <suppressionFiles>
-                                <suppressionFile>${maven.multiModuleProjectDirectory}/scripts/ci/owasp-suppressions.xml</suppressionFile>
-                            </suppressionFiles>
-                            <!-- Include test-scoped deps — they are packaged into the image -->
-                            <skipTestScope>false</skipTestScope>
-                            <!-- Retry on NVD API rate-limit; increase if network is slow -->
-                            <nvdMaxRetryCount>5</nvdMaxRetryCount>
-                            <!-- ── Analyzer toggles ────────────────────────────────────────
-                                 OSS Index requires a Sonatype account (HTTP 401 without one).
-                                 NVD covers all CVE data we need — disable OSS Index entirely.
-                                 RetireJS fetches its own repo from GitHub on every run;
-                                 disable it too since we have no JavaScript in this project. -->
-                            <ossindexAnalyzerEnabled>false</ossindexAnalyzerEnabled>
-                            <retireJsAnalyzerEnabled>false</retireJsAnalyzerEnabled>
-                        </configuration>
-                        <executions>
-                            <!-- Execution 1 — always runs: aggregates ALL modules into one
-                                 combined report at target/dependency-check/.
-                                 'aggregate' never fails the build regardless of findings.
-                                 inherited=false means it runs only on the root module,
-                                 pulling in all sub-module classpaths automatically. -->
-                            <execution>
-                                <id>owasp-aggregate-report</id>
-                                <inherited>false</inherited>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>aggregate</goal>
-                                </goals>
-                                <configuration>
-                                    <outputDirectory>${project.build.directory}/dependency-check</outputDirectory>
-                                </configuration>
-                            </execution>
-                            <!-- Execution 2 — gate: re-reads the aggregate report and fails
-                                 the build if owasp.skipCheck=false AND CVSS >= threshold.
-                                 Skipped by default. Activate with -Dowasp.skipCheck=false.
-                                 inherited=false keeps it on the root module only. -->
-                            <execution>
-                                <id>owasp-gate</id>
-                                <inherited>false</inherited>
-                                <phase>verify</phase>
-                                <goals>
-                                    <goal>check</goal>
-                                </goals>
-                                <configuration>
-                                    <skip>${owasp.skipCheck}</skip>
-                                    <failBuildOnCVSS>${owasp.failBuildOnCVSS}</failBuildOnCVSS>
-                                    <outputDirectory>${project.build.directory}/dependency-check</outputDirectory>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
         <profile>
             <id>tck</id>
             <activation>

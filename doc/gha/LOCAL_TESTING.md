@@ -2,6 +2,11 @@
 
 This guide explains how to run the GitHub Actions integration tests on your local machine for development and debugging.
 
+> **Image tags.** The CI compose files reference `ghcr.io/eng-ds-enabler/<image>:${IMAGE_TAG:-test}`.
+> Locally `IMAGE_TAG` is normally unset, so build your images with the `:test` tag as shown below.
+> To run against the exact images of one CI run, set `IMAGE_TAG=ci-<run_id>-<sha>` before `docker compose up`.
+> See [INTEGRATION_TESTS_GUIDE.md](INTEGRATION_TESTS_GUIDE.md#image-tags).
+
 ## 📋 Prerequisites
 
 ### Required Tools
@@ -87,7 +92,7 @@ cd connector
 mvn clean package -DskipTests
 
 # Build Docker image
-docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:test .
+docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:test .
 ```
 
 ### Step 2: Start Services
@@ -147,7 +152,7 @@ mvn clean package -DskipTests
 cd dcp-issuer
 
 # Build Docker image
-docker build -t dcp-issuer:test .
+docker build -t ghcr.io/eng-ds-enabler/dcp-issuer:test .
 ```
 
 **Note**: We build the entire `dcp` parent module to ensure all inter-module dependencies (like `dcp-common`) are available.
@@ -157,7 +162,7 @@ docker build -t dcp-issuer:test .
 ```bash
 cd ../../connector
 mvn clean package -DskipTests
-docker build -t ghcr.io/engineering-research-and-development/dsp-true-connector:test .
+docker build -t ghcr.io/eng-ds-enabler/dsp-true-connector:test .
 ```
 
 ### Step 3: Start DCP Services
@@ -200,6 +205,20 @@ done
 }
 ```
 
+### Tenant DCP identities
+
+The CI connectors run with `dcp.participant.resolver=path` (#448): each enabled tenant is its own DCP participant
+with a tenant DID and tenant-prefixed DCP routes, and the root `/.well-known/did.json` answers 404.
+
+| Tenant | DID | DID document (from the host) |
+|---|---|---|
+| `engineering-a` on Connector A | `did:web:connector-a%3A8080:engineering-a` | `http://localhost:8080/engineering-a/did.json` |
+| `engineering-b` on Connector B | `did:web:connector-b%3A8080:engineering-b` | `http://localhost:8090/engineering-b/did.json` |
+
+Holder routes follow the same prefix, for example `/engineering-a/dcp/presentations/query`. There is no data
+migration from `fixed` mode ([D-TEC-018](../decisions/technical/D-TEC-018-no-upgrade-migration-for-tenant-dcp-identities.md)),
+so always start from fresh volumes (`down -v` in Step 7) when switching an environment between the modes.
+
 ### Step 5: Obtain Verifiable Credentials (MANDATORY)
 
 This step **must succeed** before running other tests:
@@ -212,6 +231,7 @@ newman run test-cases/dcp-obtain-vc/dcp-gha-tests.postman_collection.json
 **Why is this mandatory?**
 - DCP mode tests require Verifiable Credentials for authentication
 - This collection obtains VCs for both Connector A and Connector B
+- It first logs in as `admin@mail.com`: the dev token generator (`dcp.dev.token-generator.enabled=true`, set in the CI `connector_a_resources` and `connector_b_resources` properties) requires an admin
 - Subsequent tests will fail without VCs
 
 ### Step 6: Run DCP Tests
@@ -257,7 +277,7 @@ docker ps
 cd dcp
 mvn clean package -DskipTests
 cd dcp-issuer
-docker build -t dcp-issuer:test .
+docker build -t ghcr.io/eng-ds-enabler/dcp-issuer:test .
 ```
 
 ### 4. Start Services
@@ -270,7 +290,7 @@ docker compose -f docker-compose-dcp.yml --env-file .env up -d
 # - connector-a
 # - connector-b
 # - mongodb
-# - minio
+# - s3storage (RustFS)
 ```
 
 ### 5. Health Checks with Retries
@@ -528,7 +548,7 @@ newman run collection.json --bail --disable-unicode --reporter-cli-no-summary
 mvn clean package -X
 
 # Check Java version
-java -version  # Should be Java 17
+java -version  # Should be Java 21
 
 # Check for port conflicts during tests
 mvn clean test
@@ -562,7 +582,7 @@ mvn -T 4 clean package -DskipTests
 
 ```bash
 # Tag images to avoid rebuilds
-docker tag dcp-issuer:test dcp-issuer:latest
+docker tag ghcr.io/eng-ds-enabler/dcp-issuer:test ghcr.io/eng-ds-enabler/dcp-issuer:latest
 
 # Use -SkipBuild flag
 .\test-workflow-locally.ps1 -SkipBuild
@@ -622,9 +642,9 @@ docker exec -it mongodb mongosh
 > use connector_db
 > db.negotiations.find()
 
-# Check MinIO storage
+# Check RustFS storage
 # Open browser: http://localhost:9001
-# Login: minioadmin / minioadmin
+# Login: rustfsadmin / rustfsadmin
 ```
 
 ## 📞 Getting Help
@@ -642,7 +662,7 @@ The automated script provides detailed output:
 | Error | Meaning | Solution |
 |-------|---------|----------|
 | "Docker is not running" | Docker daemon not started | Start Docker Desktop |
-| "Image dcp-issuer:test not found" | Image not built | Remove `-SkipBuild` flag |
+| "Image ghcr.io/eng-ds-enabler/dcp-issuer:test not found" | Image not built | Remove `-SkipBuild` flag |
 | "Health check failed" | Service not ready | Check logs, increase wait time |
 | "VCs not obtained" | VC test failed | Check DCP Issuer logs |
 | "Port already in use" | Conflicting service | Stop conflicting service or change ports |

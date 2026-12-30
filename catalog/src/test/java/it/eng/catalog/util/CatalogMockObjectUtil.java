@@ -38,7 +38,7 @@ public class CatalogMockObjectUtil {
     public static final String FILE_ID = "some_file";
     public static final Instant NOW = Instant.now();
 
-    public static final String TENANT_ID = "engineering";
+    public static final String TENANT_ID = "engineering-a";
 
 
     public static final Multilanguage MULTILANGUAGE =
@@ -103,13 +103,15 @@ public class CatalogMockObjectUtil {
             .value(new ObjectId().toHexString())
             .build();
 
-    public static final Artifact ARTIFACT_EXTERNAL = Artifact.Builder.newInstance()
-            .artifactType(ArtifactType.EXTERNAL)
+    public static final Artifact ARTIFACT_SECOND_FILE = Artifact.Builder.newInstance()
+            .artifactType(ArtifactType.FILE)
+            .contentType(MediaType.APPLICATION_JSON.getType())
             .createdBy(CREATOR)
             .created(NOW)
             .lastModifiedDate(NOW)
+            .filename("Employees-2.txt")
             .lastModifiedBy(CREATOR)
-            .value("https://example.com/employees")
+            .value(new ObjectId().toHexString())
             .build();
 
     public static final Permission PERMISSION = Permission.Builder.newInstance()

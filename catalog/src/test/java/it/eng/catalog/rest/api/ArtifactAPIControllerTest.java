@@ -35,7 +35,7 @@ class ArtifactAPIControllerTest {
 	@DisplayName("Get all artifacts - success")
 	public void testListArtifacts() {
 		when(artifactService.getArtifacts(null))
-		.thenReturn(List.of(CatalogMockObjectUtil.ARTIFACT_FILE, CatalogMockObjectUtil.ARTIFACT_EXTERNAL));
+		.thenReturn(List.of(CatalogMockObjectUtil.ARTIFACT_FILE, CatalogMockObjectUtil.ARTIFACT_SECOND_FILE));
 		
 		ResponseEntity<GenericApiResponse<JsonNode>> response = controller.getArtifacts(null);
 		

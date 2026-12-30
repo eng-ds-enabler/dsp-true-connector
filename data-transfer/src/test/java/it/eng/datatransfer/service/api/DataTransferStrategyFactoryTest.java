@@ -4,7 +4,6 @@ import it.eng.datatransfer.exceptions.DataTransferAPIException;
 import it.eng.datatransfer.model.DataTransferFormat;
 import it.eng.datatransfer.service.api.strategy.HttpPullTransferStrategy;
 import it.eng.datatransfer.service.api.strategy.HttpPushTransferStrategy;
-import it.eng.datatransfer.service.api.strategy.S3TransferStrategy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,15 +18,13 @@ public class DataTransferStrategyFactoryTest {
 
     private HttpPullTransferStrategy httpPullStrategy;
     private HttpPushTransferStrategy httpPushStrategy;
-    private S3TransferStrategy s3Strategy;
     private DataTransferStrategyFactory factory;
 
     @BeforeEach
     void setUp() {
         httpPullStrategy = mock(HttpPullTransferStrategy.class);
         httpPushStrategy = mock(HttpPushTransferStrategy.class);
-        s3Strategy = mock(S3TransferStrategy.class);
-        factory = new DataTransferStrategyFactory(httpPullStrategy, httpPushStrategy, s3Strategy);
+        factory = new DataTransferStrategyFactory(httpPullStrategy, httpPushStrategy);
     }
 
     @Test

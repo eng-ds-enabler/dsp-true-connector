@@ -1,6 +1,9 @@
 package it.eng.catalog.service;
 
 import it.eng.catalog.exceptions.CatalogErrorAPIException;
+import it.eng.catalog.exceptions.ResourceNotFoundAPIException;
+import it.eng.catalog.model.Dataset;
+import it.eng.catalog.repository.DatasetRepository;
 import it.eng.catalog.util.CatalogMockObjectUtil;
 import it.eng.tools.event.AuditEventType;
 import it.eng.tools.model.Artifact;
@@ -9,6 +12,7 @@ import it.eng.tools.s3.properties.S3Properties;
 import it.eng.tools.s3.service.S3ClientService;
 import it.eng.tools.service.AuditEventPublisher;
 import it.eng.tools.service.TenantBucketResolver;
+import it.eng.tools.service.TenantContextHolder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,6 +50,8 @@ public class ArtifactServiceTest {
     private ArtifactRepository artifactRepository;
     @Mock
     private AuditEventPublisher auditEventPublisher;
+    @Mock
+    private DatasetRepository datasetRepository;
     @InjectMocks
     private ArtifactService artifactService;
 
@@ -71,13 +77,53 @@ public class ArtifactServiceTest {
     @DisplayName("Get all artifacts - success")
     public void getAllArtifacts_success() {
         when(artifactRepository.findAll())
-                .thenReturn(List.of(CatalogMockObjectUtil.ARTIFACT_FILE, CatalogMockObjectUtil.ARTIFACT_EXTERNAL));
+                .thenReturn(List.of(CatalogMockObjectUtil.ARTIFACT_FILE, CatalogMockObjectUtil.ARTIFACT_SECOND_FILE));
 
         List<Artifact> result = artifactService.getArtifacts(null);
 
         assertEquals(2, result.size());
         assertEquals(CatalogMockObjectUtil.ARTIFACT_FILE.getId(), result.get(0).getId());
         verify(artifactRepository).findAll();
+    }
+
+    @Test
+    @DisplayName("Get all artifacts - only artifacts of the current tenant's datasets")
+    public void getAllArtifacts_scopedToTenant() {
+        Dataset withArtifact = mock(Dataset.class);
+        when(withArtifact.getArtifact()).thenReturn(CatalogMockObjectUtil.ARTIFACT_FILE);
+        Dataset withoutArtifact = mock(Dataset.class);
+        when(datasetRepository.findAllByTenantId("tenant-a")).thenReturn(List.of(withArtifact, withoutArtifact));
+
+        TenantContextHolder.setTenantId("tenant-a");
+        List<Artifact> result;
+        try {
+            result = artifactService.getArtifacts(null);
+        } finally {
+            TenantContextHolder.clear();
+        }
+
+        assertEquals(List.of(CatalogMockObjectUtil.ARTIFACT_FILE), result);
+        verify(artifactRepository, never()).findAll();
+    }
+
+    @Test
+    @DisplayName("Get artifact by id - artifact of another tenant is not found")
+    public void getArtifactById_otherTenant_notFound() {
+        Dataset withArtifact = mock(Dataset.class);
+        when(withArtifact.getArtifact()).thenReturn(CatalogMockObjectUtil.ARTIFACT_FILE);
+        when(datasetRepository.findAllByTenantId("tenant-a")).thenReturn(List.of(withArtifact));
+
+        TenantContextHolder.setTenantId("tenant-a");
+        try {
+            assertEquals(List.of(CatalogMockObjectUtil.ARTIFACT_FILE),
+                    artifactService.getArtifacts(CatalogMockObjectUtil.ARTIFACT_FILE.getId()));
+            assertThrows(ResourceNotFoundAPIException.class,
+                    () -> artifactService.getArtifacts(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE.getId()));
+        } finally {
+            TenantContextHolder.clear();
+        }
+
+        verify(artifactRepository, never()).findById(anyString());
     }
 
     @Test
@@ -95,7 +141,7 @@ public class ArtifactServiceTest {
                 .thenReturn(CompletableFuture.completedFuture("etag"));
         when(artifactRepository.save(any(Artifact.class))).thenReturn(CatalogMockObjectUtil.ARTIFACT_FILE);
 
-        Artifact artifact = artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), file, null, null);
+        Artifact artifact = artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), file);
 
         assertEquals(CatalogMockObjectUtil.ARTIFACT_FILE, artifact);
         verify(s3ClientService).uploadFile(eq(inputStream), anyMap(), eq(MediaType.APPLICATION_JSON_VALUE), anyString());
@@ -115,46 +161,51 @@ public class ArtifactServiceTest {
         when(file.getInputStream()).thenReturn(inputStream);
         doThrow(RuntimeException.class).when(s3ClientService).uploadFile(any(InputStream.class), anyMap(), anyString(), anyString());
 
-        assertThrows(CatalogErrorAPIException.class, () -> artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), file, null, null));
-    }
-
-    @Test
-    @DisplayName("Upload external - success")
-    public void uploadExternal_success() {
-        when(artifactRepository.save(any(Artifact.class))).thenReturn(CatalogMockObjectUtil.ARTIFACT_EXTERNAL);
-
-        Artifact artifact = artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), null, CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), null);
-
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL, artifact);
+        assertThrows(CatalogErrorAPIException.class, () -> artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), file));
     }
 
     @Test
     @DisplayName("Upload no data - fail")
     public void uploadNoData_fail() {
-        assertThrows(CatalogErrorAPIException.class, () -> artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), null, null, null));
+        assertThrows(CatalogErrorAPIException.class, () -> artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), null));
     }
 
     @Test
-    @DisplayName("Delete artifact file - success")
-    public void deleteArtifactFile_success() {
-        when(tenantBucketResolver.resolveBucketName()).thenReturn("test-bucket");
-        doNothing().when(s3ClientService).deleteFile(anyString(), anyString());
+    @DisplayName("Delete artifact after dataset update - keeps the S3 object, which holds the replacement file")
+    public void deleteArtifactAfterDatasetUpdate_keepsS3Object() {
         doNothing().when(artifactRepository).delete(any(Artifact.class));
 
-        assertDoesNotThrow(() -> artifactService.deleteArtifactAfterDatasetUpdate(CatalogMockObjectUtil.ARTIFACT_FILE, CatalogMockObjectUtil.ARTIFACT_EXTERNAL));
+        assertDoesNotThrow(() -> artifactService.deleteArtifactAfterDatasetUpdate(CatalogMockObjectUtil.ARTIFACT_FILE));
 
-        verify(s3ClientService).deleteFile("test-bucket", CatalogMockObjectUtil.ARTIFACT_FILE.getValue());
+        verify(s3ClientService, never()).deleteFile(anyString(), anyString());
         verify(artifactRepository).delete(CatalogMockObjectUtil.ARTIFACT_FILE);
         verify(auditEventPublisher).publishEvent(eq(AuditEventType.ARTIFACT_DELETED), anyString(), any());
     }
 
     @Test
-    @DisplayName("Delete artifact external - success")
-    public void deleteArtifactExternal_success() {
-        doNothing().when(artifactRepository).delete(CatalogMockObjectUtil.ARTIFACT_EXTERNAL);
-        assertDoesNotThrow(() -> artifactService.deleteArtifactAfterDatasetUpdate(CatalogMockObjectUtil.ARTIFACT_EXTERNAL, CatalogMockObjectUtil.ARTIFACT_FILE));
+    @DisplayName("Delete artifact - deletes the S3 object and the artifact")
+    public void deleteArtifact_success() {
+        when(tenantBucketResolver.resolveBucketName()).thenReturn(TEST_BUCKET);
+        doNothing().when(s3ClientService).deleteFile(anyString(), anyString());
+        doNothing().when(artifactRepository).delete(any(Artifact.class));
 
-        verify(artifactRepository).delete(CatalogMockObjectUtil.ARTIFACT_EXTERNAL);
+        assertDoesNotThrow(() -> artifactService.deleteArtifact(CatalogMockObjectUtil.ARTIFACT_FILE));
+
+        verify(s3ClientService).deleteFile(TEST_BUCKET, CatalogMockObjectUtil.ARTIFACT_FILE.getValue());
+        verify(artifactRepository).delete(CatalogMockObjectUtil.ARTIFACT_FILE);
+        verify(auditEventPublisher).publishEvent(eq(AuditEventType.ARTIFACT_DELETED), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Delete artifact - S3 failure still deletes the artifact")
+    public void deleteArtifact_s3Failure() {
+        when(tenantBucketResolver.resolveBucketName()).thenReturn(TEST_BUCKET);
+        doThrow(RuntimeException.class).when(s3ClientService).deleteFile(anyString(), anyString());
+        doNothing().when(artifactRepository).delete(any(Artifact.class));
+
+        assertDoesNotThrow(() -> artifactService.deleteArtifact(CatalogMockObjectUtil.ARTIFACT_FILE));
+
+        verify(artifactRepository).delete(CatalogMockObjectUtil.ARTIFACT_FILE);
     }
 
 }

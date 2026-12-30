@@ -14,7 +14,7 @@ import java.util.UUID;
 
 public class DataTransferMockObjectUtil {
 
-    public static final String TENANT_ID = "engineering";
+    public static final String TENANT_ID = "engineering-a";
     public static final String CONSUMER_PID = "urn:uuid:CONSUMER_PID";
     public static final String PROVIDER_PID = "urn:uuid:PROVIDER_PID";
     public static final String RIGHT_EXPRESSION = "EU";
@@ -200,13 +200,6 @@ public class DataTransferMockObjectUtil {
             .dataAddress(DATA_ADDRESS)
             .build();
 
-    public static final TransferRequestMessage TRANSFER_REQUEST_MESSAGE_SFTP = TransferRequestMessage.Builder.newInstance()
-            .consumerPid(CONSUMER_PID)
-            .agreementId(AGREEMENT_ID)
-            .format(DataTransferFormat.SFTP.name())
-            .callbackAddress(CALLBACK_ADDRESS)
-            .build();
-
     public static final TransferStartMessage TRANSFER_START_MESSAGE = TransferStartMessage.Builder.newInstance()
             .consumerPid(CONSUMER_PID)
             .providerPid(PROVIDER_PID)
@@ -242,15 +235,5 @@ public class DataTransferMockObjectUtil {
             .version(0L)
             .build();
 
-    public static final Artifact ARTIFACT_EXTERNAL = Artifact.Builder.newInstance()
-            .id("urn:uuid:" + UUID.randomUUID())
-            .artifactType(ArtifactType.EXTERNAL)
-            .createdBy(CREATOR)
-            .created(NOW)
-            .lastModifiedDate(NOW)
-            .lastModifiedBy(CREATOR)
-            .value("https://example.com/employees")
-            .version(0L)
-            .build();
 
 }

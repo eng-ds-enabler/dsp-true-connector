@@ -41,6 +41,18 @@ public class PolicyDecisionPoint {
      * @return the policy decision
      */
     public PolicyDecision evaluate(PolicyRequest request, Agreement agreement) {
+        return evaluate(request, agreement, false);
+    }
+
+    /**
+     * Evaluates a policy request and returns a decision, optionally skipping {@link LeftOperand#COUNT} constraints.
+     *
+     * @param request   the policy request
+     * @param agreement the agreement to be evaluated
+     * @param skipCount when {@code true}, {@link LeftOperand#COUNT} constraints are skipped (used for provider-side checks)
+     * @return the policy decision
+     */
+    public PolicyDecision evaluate(PolicyRequest request, Agreement agreement, boolean skipCount) {
         String agreementId = request.getAgreementId();
         String resourceId = request.getResourceId();
         String userId = request.getUserId();
@@ -77,6 +89,10 @@ public class PolicyDecisionPoint {
             log.debug("Policy {} is valid at the current time", policy.getId());
 
             LeftOperand policyType = policy.getType();
+            if (skipCount && LeftOperand.COUNT.equals(policyType)) {
+                log.debug("Skipping COUNT policy {} for provider-side evaluation", policy.getId());
+                continue;
+            }
             PolicyEvaluator evaluator = evaluators.get(policyType);
             if (evaluator == null) {
                 log.warn("No evaluator found for policy type {}", policyType);

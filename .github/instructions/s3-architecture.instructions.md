@@ -283,12 +283,11 @@ Provider RustFS    Provider Connector     Consumer RustFS
 ```java
 List<String> files = s3ClientService.listFiles(tenantBucketResolver.resolveBucketName());
 allCatalogs.forEach(catalog -> catalog.getDataset().removeIf(
-    dataset -> dataset.getArtifact().getArtifactType() == ArtifactType.FILE
-            && !files.contains(dataset.getId())));
+    dataset -> !files.contains(dataset.getId())));
 ```
 
 - Object keys in S3 match dataset IDs.
-- `ArtifactType.EXTERNAL` datasets are never filtered (external URLs cannot be checked server-side).
+- Every artifact is an S3 file (`ArtifactType.FILE`); there are no external-URL artifacts.
 - If the resulting catalog has zero datasets, `validateCatalog()` throws `CatalogErrorException`.
 - This check uses `listFiles()` which uses the **admin client**, not the bucket-scoped client.
 

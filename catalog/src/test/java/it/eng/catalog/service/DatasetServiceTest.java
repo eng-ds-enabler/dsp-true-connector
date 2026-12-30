@@ -24,8 +24,12 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 
-import java.util.*;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,7 +40,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 public class DatasetServiceTest {
 
-    private static final String TENANT_ID = "engineering";
+    private static final String TENANT_ID = "engineering-a";
+    private static final MockMultipartFile FILE =
+            new MockMultipartFile("file", "Employees.txt", MediaType.TEXT_PLAIN_VALUE, "data".getBytes());
 
     @Mock
     private DatasetRepository repository;
@@ -62,6 +68,8 @@ public class DatasetServiceTest {
     @Captor
     private ArgumentCaptor<Dataset> argCaptorDataset;
 
+    @Mock
+    private CatalogTenantGuard tenantGuard;
     @InjectMocks
     private DatasetService datasetService;
 
@@ -181,17 +189,17 @@ public class DatasetServiceTest {
     @DisplayName("Save dataset - success")
     public void saveDataset_success() {
         when(repository.save(any(Dataset.class))).thenReturn(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT);
-        when(artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), null, CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), null))
-                .thenReturn(CatalogMockObjectUtil.ARTIFACT_EXTERNAL);
+        when(artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), FILE))
+                .thenReturn(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE);
 
-        Dataset result = datasetService.saveDataset(CatalogMockObjectUtil.DATASET, null, CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), null);
+        Dataset result = datasetService.saveDataset(CatalogMockObjectUtil.DATASET, FILE);
 
         assertEquals(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), result.getId());
         verify(catalogService).updateCatalogDatasetAfterSave(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT);
         verify(repository).save(argCaptorDataset.capture());
 
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getId(), argCaptorDataset.getValue().getArtifact().getId());
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), argCaptorDataset.getValue().getArtifact().getValue());
+        assertEquals(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE.getId(), argCaptorDataset.getValue().getArtifact().getId());
+        assertEquals(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE.getValue(), argCaptorDataset.getValue().getArtifact().getValue());
         assertEquals(CatalogMockObjectUtil.DATASET.getId(), argCaptorDataset.getValue().getId());
         verify(auditEventPublisher).publishEvent(eq(AuditEventType.DATASET_CREATED), anyString(), any());
 
@@ -200,9 +208,9 @@ public class DatasetServiceTest {
     @Test
     @DisplayName("Save dataset - fail - no artifact")
     public void saveDataset_fail() {
-        when(artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET.getId(), null, null, null))
+        when(artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET.getId(), null))
                 .thenThrow(CatalogErrorAPIException.class);
-        assertThrows(InternalServerErrorAPIException.class, () -> datasetService.saveDataset(CatalogMockObjectUtil.DATASET, null, null, null));
+        assertThrows(InternalServerErrorAPIException.class, () -> datasetService.saveDataset(CatalogMockObjectUtil.DATASET, null));
     }
 
     @Test
@@ -211,14 +219,12 @@ public class DatasetServiceTest {
         when(repository.findByIdAndTenantId(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), TENANT_ID))
                 .thenReturn(Optional.of(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT));
         when(repository.save(any(Dataset.class))).thenReturn(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT);
-        when(artifactService.uploadArtifact(eq(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId()), isNull(), anyString(), isNull()))
-                .thenReturn(CatalogMockObjectUtil.ARTIFACT_EXTERNAL);
+        when(artifactService.uploadArtifact(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), FILE))
+                .thenReturn(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE);
 
         Dataset result = datasetService.updateDataset(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(),
                 CatalogMockObjectUtil.DATASET_FOR_UPDATE,
-                null,
-                CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(),
-                null);
+                FILE);
 
         assertEquals(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), result.getId());
         verify(repository).findByIdAndTenantId(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), TENANT_ID);
@@ -228,9 +234,10 @@ public class DatasetServiceTest {
         assertTrue(argCaptorDataset.getValue().getTitle().contains("update"));
         assertTrue(argCaptorDataset.getValue().getDescription().stream().filter(d -> d.getValue().contains("update")).findFirst().isPresent());
         assertTrue(argCaptorDataset.getValue().getHasPolicy().stream().findFirst().get().getId().contains("update"));
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getId(), argCaptorDataset.getValue().getArtifact().getId());
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), argCaptorDataset.getValue().getArtifact().getValue());
+        assertEquals(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE.getId(), argCaptorDataset.getValue().getArtifact().getId());
+        assertEquals(CatalogMockObjectUtil.ARTIFACT_SECOND_FILE.getValue(), argCaptorDataset.getValue().getArtifact().getValue());
         assertEquals(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), argCaptorDataset.getValue().getId());
+        verify(artifactService).deleteArtifactAfterDatasetUpdate(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getArtifact());
         verify(auditEventPublisher).publishEvent(eq(AuditEventType.DATASET_UPDATED), anyString(), any());
     }
 
@@ -259,5 +266,34 @@ public class DatasetServiceTest {
         verify(repository).findByIdAndTenantId("1", TENANT_ID);
         verify(repository, never()).deleteById("1");
         verify(catalogService, never()).updateCatalogDatasetAfterDelete(any(Dataset.class));
+    }
+
+    @Test
+    @DisplayName("Save dataset - rejected by the tenant guard: no artifact upload, nothing saved")
+    public void saveDataset_rejectedByTenantGuard() {
+        doThrow(new CatalogErrorAPIException("Dataset with id x cannot be used"))
+                .when(tenantGuard).checkNewDataset(CatalogMockObjectUtil.DATASET);
+
+        assertThrows(CatalogErrorAPIException.class, () -> datasetService.saveDataset(
+                CatalogMockObjectUtil.DATASET, FILE));
+
+        verifyNoInteractions(artifactService);
+        verify(repository, never()).save(any(Dataset.class));
+        verifyNoInteractions(catalogService);
+    }
+
+    @Test
+    @DisplayName("Update dataset - rejected by the tenant guard: nothing saved")
+    public void updateDataset_rejectedByTenantGuard() {
+        when(repository.findByIdAndTenantId(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), TENANT_ID))
+                .thenReturn(Optional.of(CatalogMockObjectUtil.DATASET_WITH_ARTIFACT));
+        doThrow(new CatalogErrorAPIException("Distribution with id x cannot be used"))
+                .when(tenantGuard).checkDatasetReferences(CatalogMockObjectUtil.DATASET_FOR_UPDATE);
+
+        assertThrows(CatalogErrorAPIException.class, () -> datasetService.updateDataset(
+                CatalogMockObjectUtil.DATASET_WITH_ARTIFACT.getId(), CatalogMockObjectUtil.DATASET_FOR_UPDATE, null));
+
+        verifyNoInteractions(artifactService);
+        verify(repository, never()).save(any(Dataset.class));
     }
 }

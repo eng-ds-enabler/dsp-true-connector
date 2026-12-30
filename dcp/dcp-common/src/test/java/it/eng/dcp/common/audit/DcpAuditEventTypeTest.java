@@ -127,6 +127,7 @@ class DcpAuditEventTypeTest {
         @DisplayName("build() succeeds with minimum required fields")
         void build_minimumFields() {
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId("default")
                     .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
                     .build();
 
@@ -140,6 +141,7 @@ class DcpAuditEventTypeTest {
         void build_setsTimestamp() {
             long before = System.currentTimeMillis();
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId("default")
                     .eventType(DcpAuditEventType.KEY_ROTATED)
                     .build();
             long after = System.currentTimeMillis();
@@ -154,6 +156,7 @@ class DcpAuditEventTypeTest {
         void build_allFields() {
             Map<String, Object> details = Map.of("format", "jwt", "count", 2);
             DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId("default")
                     .eventType(DcpAuditEventType.CREDENTIAL_DELIVERED)
                     .description("Delivered 2 credentials")
                     .source("issuer")
@@ -178,17 +181,39 @@ class DcpAuditEventTypeTest {
         @DisplayName("build() throws ValidationException when eventType is null")
         void build_throwsWhenEventTypeNull() {
             assertThrows(ValidationException.class, () ->
-                    DcpAuditEvent.Builder.newInstance().build());
+                    DcpAuditEvent.Builder.newInstance().participantContextId("default").build());
+        }
+
+        @Test
+        @DisplayName("build() throws ValidationException when participantContextId is not set")
+        void build_throwsWhenParticipantContextIdMissing() {
+            DcpAuditEvent.Builder builder = DcpAuditEvent.Builder.newInstance()
+                    .eventType(DcpAuditEventType.CREDENTIAL_SAVED);
+
+            assertThrows(ValidationException.class, builder::build);
+        }
+
+        @Test
+        @DisplayName("build() keeps an explicitly set participantContextId")
+        void build_keepsExplicitParticipantContextId() {
+            DcpAuditEvent event = DcpAuditEvent.Builder.newInstance()
+                    .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
+                    .participantContextId("other-participant")
+                    .build();
+
+            assertEquals("other-participant", event.getParticipantContextId());
         }
 
         @Test
         @DisplayName("Two builds from separate Builder instances are independent")
         void build_independentInstances() {
             DcpAuditEvent e1 = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId("default")
                     .eventType(DcpAuditEventType.CREDENTIAL_SAVED)
                     .source("holder")
                     .build();
             DcpAuditEvent e2 = DcpAuditEvent.Builder.newInstance()
+                    .participantContextId("default")
                     .eventType(DcpAuditEventType.KEY_ROTATED)
                     .source("issuer")
                     .build();

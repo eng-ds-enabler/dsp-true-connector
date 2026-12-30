@@ -1,20 +1,29 @@
 package it.eng.dcp.issuer.service.api;
 
+import it.eng.dcp.common.audit.DcpAuditEvent;
 import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
+import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
+import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
+import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
 import it.eng.dcp.issuer.service.CredentialMetadataService;
 import it.eng.dcp.issuer.service.IssuerService;
+import it.eng.dcp.issuer.service.IssuerIdentity;
+import it.eng.dcp.issuer.service.StatusListService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -23,21 +32,101 @@ public class IssuerAPIService {
     private static final String ISSUER_SOURCE = "issuer";
 
     private final CredentialRequestRepository requestRepository;
-    private final CredentialMetadataService credentialMetadataService;
     private final CredentialIssuanceService issuanceService;
     private final CredentialDeliveryService deliveryService;
     private final DcpAuditEventPublisher auditPublisher;
+    private final DcpAuditEventRepository auditEventRepository;
+    private final CredentialMetadataService metadataService;
+    private final StatusListService statusListService;
+    private final IssuerIdentity issuerIdentity;
 
     public IssuerAPIService(CredentialRequestRepository requestRepository,
-                            CredentialMetadataService credentialMetadataService,
                             CredentialIssuanceService issuanceService,
                             CredentialDeliveryService deliveryService,
-                            DcpAuditEventPublisher auditPublisher) {
+                            DcpAuditEventPublisher auditPublisher,
+                            DcpAuditEventRepository auditEventRepository,
+                            CredentialMetadataService metadataService,
+                            StatusListService statusListService,
+                            IssuerIdentity issuerIdentity) {
         this.requestRepository = requestRepository;
-        this.credentialMetadataService = credentialMetadataService;
         this.issuanceService = issuanceService;
         this.deliveryService = deliveryService;
         this.auditPublisher = auditPublisher;
+        this.auditEventRepository = auditEventRepository;
+        this.metadataService = metadataService;
+        this.statusListService = statusListService;
+        this.issuerIdentity = issuerIdentity;
+    }
+
+    /**
+     * Lists credential requests for the Issuer's participant context, optionally filtered by status.
+     *
+     * @param status optional status filter
+     * @return credential requests ordered newest first
+     */
+    public List<CredentialRequest> listCredentialRequests(Optional<CredentialStatus> status) {
+        String participantContextId = issuerIdentity.participant().id();
+        return status
+                .map(s -> requestRepository.findByParticipantContextIdAndStatusOrderByCreatedAtDesc(
+                        participantContextId, s))
+                .orElseGet(() -> requestRepository.findByParticipantContextIdOrderByCreatedAtDesc(participantContextId));
+    }
+
+    /**
+     * Retrieves a single credential request by its issuer PID for the Issuer's participant context.
+     *
+     * @param requestId the issuerPid identifier of the credential request
+     * @return the credential request if present
+     */
+    public Optional<CredentialRequest> getCredentialRequest(String requestId) {
+        if (requestId == null || requestId.isBlank()) {
+            return Optional.empty();
+        }
+        return requestRepository.findByParticipantContextIdAndIssuerPid(
+                issuerIdentity.participant().id(), requestId);
+    }
+
+    /**
+     * Lists all status lists owned by the Issuer ordered newest first.
+     *
+     * @return status lists owned by the Issuer
+     */
+    public List<StatusList> listStatusLists() {
+        return statusListService.listStatusLists(issuerIdentity.participant().id());
+    }
+
+    /**
+     * Retrieves a single status list owned by the Issuer.
+     *
+     * @param listId the status list ID
+     * @return the matching status list if present
+     */
+    public Optional<StatusList> getStatusList(String listId) {
+        return statusListService.getStatusList(issuerIdentity.participant().id(), listId);
+    }
+
+    /**
+     * Returns the Issuer metadata including supported credential configurations.
+     *
+     * @return the Issuer metadata document
+     */
+    public IssuerMetadata getIssuerMetadata() {
+        return metadataService.buildIssuerMetadata();
+    }
+
+    /**
+     * Lists audit events for the Issuer's participant context, optionally filtered by event type.
+     *
+     * @param eventType optional event type filter
+     * @return audit events ordered newest first
+     */
+    public List<DcpAuditEvent> listAuditEvents(Optional<DcpAuditEventType> eventType) {
+        String participantContextId = issuerIdentity.participant().id();
+        return eventType
+                .map(type -> auditEventRepository.findByParticipantContextIdAndEventTypeOrderByTimestampDesc(
+                        participantContextId, type))
+                .orElseGet(() -> auditEventRepository.findByParticipantContextIdOrderByTimestampDesc(
+                        participantContextId));
     }
 
     /**
@@ -48,7 +137,8 @@ public class IssuerAPIService {
      * @param constraintsData Optional constraints to verify before issuance
      * @param providedCredentials Optional list of manually provided credentials (can be null for auto-generation)
      * @return ApprovalResult containing success status and metadata
-     * @throws IllegalArgumentException if request not found or constraint verification fails
+     * @throws NoSuchElementException if the request does not exist
+     * @throws IllegalArgumentException if the request is invalid or constraint verification fails
      */
     public IssuerService.ApprovalResult approveAndDeliverCredentials(String requestId,
                                                                      Map<String, Object> customClaims,
@@ -58,8 +148,9 @@ public class IssuerAPIService {
             throw new IllegalArgumentException("requestId is required");
         }
 
-        CredentialRequest credentialRequest = requestRepository.findByIssuerPid(requestId)
-                .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
+        CredentialRequest credentialRequest = requestRepository.findByParticipantContextIdAndIssuerPid(
+                        issuerIdentity.participant().id(), requestId)
+                .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         List<CredentialMessage.CredentialContainer> credentials;
 
@@ -80,27 +171,25 @@ public class IssuerAPIService {
                 log.info("Applying {} constraints to credential generation", constraintsData.size());
             }
 
-            // Retrieve issuer metadata to use profile/format information
-            IssuerMetadata metadata = credentialMetadataService.buildIssuerMetadata();
-
-            // Enrich custom claims with metadata-based profile information
-            Map<String, Object> enrichedClaims = enrichClaimsWithMetadata(
-                    credentialRequest.getCredentialIds(),
-                    metadata,
-                    customClaims);
-
-            credentials = issuanceService.generateCredentials(
-                    credentialRequest,
-                    enrichedClaims,
-                    constraintsData
-            );
+            // The issuance service resolves each requested ID to its credentialsSupported entry and sets
+            // that entry's type, profile and format on the generated credential
+            try {
+                credentials = issuanceService.generateCredentials(
+                        credentialRequest,
+                        customClaims,
+                        constraintsData
+                );
+            } catch (CredentialIssuanceException e) {
+                // At least one credential could not be issued: deliver none and tell the holder (DCP 1.0.1 §6.5.1)
+                boolean rejected = deliveryService.rejectCredentialRequest(requestId, e.getMessage());
+                throw new IllegalStateException(rejected
+                        ? "Credential issuance failed, request rejected: " + e.getMessage()
+                        : "Credential issuance failed and the rejection could not be delivered: " + e.getMessage(), e);
+            }
 
             if (credentials.isEmpty()) {
                 throw new IllegalStateException("Failed to generate credentials for the requested types");
             }
-
-            // Apply metadata profile/format to generated credentials
-            credentials = applyMetadataToCredentials(credentials, metadata);
         }
 
         boolean success = deliveryService.deliverCredentials(requestId, credentials);
@@ -113,6 +202,7 @@ public class IssuerAPIService {
                 .map(CredentialMessage.CredentialContainer::getCredentialType)
                 .toList();
         auditPublisher.publishEvent(
+                credentialRequest.getParticipantContextId(),
                 DcpAuditEventType.CREDENTIAL_APPROVED,
                 "Credential request approved and delivered: " + requestId,
                 ISSUER_SOURCE,
@@ -134,6 +224,8 @@ public class IssuerAPIService {
      * @param requestId The issuer PID identifier
      * @param rejectionReason The reason for rejection
      * @return true if successful
+     * @throws NoSuchElementException if the request does not exist
+     * @throws IllegalArgumentException if the request ID or rejection reason is invalid
      */
     public boolean rejectCredentialRequest(String requestId, String rejectionReason) {
         if (requestId == null || requestId.isBlank()) {
@@ -144,10 +236,35 @@ public class IssuerAPIService {
             throw new IllegalArgumentException("rejectionReason is required");
         }
 
-        requestRepository.findByIssuerPid(requestId)
-                .orElseThrow(() -> new IllegalArgumentException("Credential request not found: " + requestId));
+        requestRepository.findByParticipantContextIdAndIssuerPid(issuerIdentity.participant().id(), requestId)
+                .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         return deliveryService.rejectCredentialRequest(requestId, rejectionReason);
+    }
+
+    /**
+     * Revoke the credential that holds a status list entry: sets the entry's status bit and re-signs the list.
+     * Revocation is not reversible; revoking an entry twice changes nothing and emits no second audit event.
+     *
+     * @param statusListId the status list ID, the last path segment of the credential's {@code statusListCredential}
+     * @param index the credential's {@code statusListIndex}
+     * @return true when the entry was revoked by this call, false when it was already revoked
+     * @throws java.util.NoSuchElementException if the status list does not exist
+     * @throws IllegalArgumentException if the index has not been allocated
+     */
+    public boolean revokeStatusEntry(String statusListId, int index) {
+        String participantContextId = issuerIdentity.participant().id();
+        boolean revoked = statusListService.revoke(participantContextId, statusListId, index);
+        if (revoked) {
+            auditPublisher.publishEvent(
+                    participantContextId,
+                    DcpAuditEventType.CREDENTIAL_REVOKED,
+                    "Credential revoked: status list " + statusListId + ", index " + index,
+                    ISSUER_SOURCE,
+                    null, null, null, null,
+                    Map.of("statusListId", statusListId, "statusListIndex", index));
+        }
+        return revoked;
     }
 
     /**
@@ -183,98 +300,4 @@ public class IssuerAPIService {
         return credentials;
     }
 
-    /**
-     * Enrich custom claims with metadata information for credential types.
-     *
-     * @param credentialIds List of credential IDs being generated
-     * @param metadata Issuer metadata containing credential configurations
-     * @param customClaims Existing custom claims (can be null)
-     * @return Enriched claims map with metadata information
-     */
-    private Map<String, Object> enrichClaimsWithMetadata(List<String> credentialIds,
-                                                         IssuerMetadata metadata,
-                                                         Map<String, Object> customClaims) {
-        Map<String, Object> enriched = new java.util.HashMap<>(customClaims != null ? customClaims : Map.of());
-
-        Map<String, Map<String, Object>> metadataByType = new java.util.HashMap<>();
-
-        for (IssuerMetadata.CredentialObject credObj : metadata.getCredentialsSupported()) {
-            Map<String, Object> credMetadata = new java.util.HashMap<>();
-            credMetadata.put("profile", credObj.getProfile());
-            credMetadata.put("bindingMethods", credObj.getBindingMethods());
-            credMetadata.put("schema", credObj.getCredentialSchema());
-            metadataByType.put(credObj.getCredentialType(), credMetadata);
-        }
-
-        enriched.put("__credentialMetadata", metadataByType);
-
-        log.debug("Enriched claims with metadata for {} credential types", metadataByType.size());
-        return enriched;
-    }
-
-    /**
-     * Apply metadata profile and format information to generated credentials.
-     *
-     * @param credentials List of generated credentials
-     * @param metadata Issuer metadata containing credential configurations
-     * @return Updated credentials with proper format based on metadata
-     */
-    private List<CredentialMessage.CredentialContainer> applyMetadataToCredentials(
-            List<CredentialMessage.CredentialContainer> credentials,
-            IssuerMetadata metadata) {
-
-        Map<String, IssuerMetadata.CredentialObject> metadataMap = new java.util.HashMap<>();
-        for (IssuerMetadata.CredentialObject credObj : metadata.getCredentialsSupported()) {
-            metadataMap.put(credObj.getCredentialType(), credObj);
-        }
-
-        List<CredentialMessage.CredentialContainer> updatedCredentials = new java.util.ArrayList<>();
-
-        for (CredentialMessage.CredentialContainer credential : credentials) {
-            IssuerMetadata.CredentialObject credentialMetadata = metadataMap.get(credential.getCredentialType());
-
-            if (credentialMetadata != null && credentialMetadata.getProfile() != null) {
-                String format = extractFormatFromProfile(credentialMetadata.getProfile());
-
-                log.debug("Applying metadata to credential type '{}': profile='{}', format='{}'",
-                        credential.getCredentialType(), credentialMetadata.getProfile(), format);
-
-                CredentialMessage.CredentialContainer updated =
-                        CredentialMessage.CredentialContainer.Builder.newInstance()
-                                .credentialType(credential.getCredentialType())
-                                .payload(credential.getPayload())
-                                .format(format)
-                                .build();
-                updatedCredentials.add(updated);
-            } else {
-                log.debug("No metadata found for credential type '{}', using default format",
-                        credential.getCredentialType());
-                updatedCredentials.add(credential);
-            }
-        }
-
-        return updatedCredentials;
-    }
-
-    /**
-     * Extract format from profile string.
-     *
-     * @param profile The profile string
-     * @return Format extracted from profile (e.g., "jwt", "jsonld")
-     */
-    private String extractFormatFromProfile(String profile) {
-        if (profile == null || profile.isBlank()) {
-            return "jwt";
-        }
-
-        int slashIndex = profile.lastIndexOf('/');
-        if (slashIndex > 0 && slashIndex < profile.length() - 1) {
-            String format = profile.substring(slashIndex + 1);
-            log.debug("Extracted format '{}' from profile '{}'", format, profile);
-            return format;
-        }
-
-        log.debug("Could not extract format from profile '{}', using default 'jwt'", profile);
-        return "jwt";
-    }
 }

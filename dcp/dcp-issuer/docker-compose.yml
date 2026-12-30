@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   dcp-issuer:
     build:
       context: .
       dockerfile: Dockerfile
-    image: dcp-issuer:latest
+    image: eng-ds-enabler/dcp-issuer:ui
     container_name: dcp-issuer
     ports:
       - "8084:8084"
@@ -18,16 +16,24 @@ services:
       - SPRING_DATA_MONGODB_HOST=mongodb
       - SPRING_DATA_MONGODB_PORT=27017
       - SPRING_DATA_MONGODB_DATABASE=issuer_db
-      - ISSUER_KEYSTORE_PATH=/cert/eckey-issuer.p12
-      - ISSUER_KEYSTORE_PASSWORD=password
-      - ISSUER_KEYSTORE_ALIAS=issuer
-      # Spring Boot will automatically look for application.properties in /config/ due to classpath
-      - SPRING_CONFIG_LOCATION=optional:classpath:/,optional:file:/config/
+      - DCP_KEYSTORE_PATH=/home/nobody/data/dcp/issuer-signing.p12
+      - DCP_KEYSTORE_PASSWORD=password
+      - DCP_KEYSTORE_ALIAS=issuer
+      - SPRING_SSL_BUNDLE_JKS_CONNECTOR_KEYSTORE_LOCATION=file:/config/dcp-issuer.p12
+      - SPRING_SSL_BUNDLE_JKS_CONNECTOR_TRUSTSTORE_LOCATION=file:/config/dsp-truststore.p12
+      - SPRING_CONFIG_ADDITIONAL_LOCATION=file:/config/
+      - DCP_SECURITY_UI_ENABLED=true
+      - SPRING_WEB_RESOURCES_STATIC_LOCATIONS=file:/home/nobody/static/,classpath:/static/
+      - SPRINGDOC_API_DOCS_ENABLED=true
+      - SPRINGDOC_SWAGGER_UI_ENABLED=true
+      # Local development admin credentials (override via environment variables in non-dev setups)
+      - DCP_ADMIN_USERS_0_USERNAME=${DCP_ADMIN_USERNAME:-issuer-admin}
+      - DCP_ADMIN_USERS_0_PASSWORD=${DCP_ADMIN_PASSWORD:-{noop}admin}
+      - DCP_ADMIN_USERS_0_AUTHORITIES_0=DCP_ISSUER_ADMIN
     volumes:
-      # Mount external config directory for application.properties and other config files
-      - ./config:/config
-      # Mount external cert directory for .p12 keystores and certificates
-      - ./cert:/cert
+      # Mount config and .p12 keystores/truststores (excluded from the executable JAR)
+      - ./src/main/resources:/config:ro
+      - dcp-issuer-signing:/home/nobody/data/dcp
     depends_on:
       mongodb:
         condition: service_healthy
@@ -35,7 +41,7 @@ services:
       - dcp-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8084/actuator/health || exit 1"]
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8084/actuator/health"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -51,6 +57,7 @@ services:
     volumes:
       - mongodb-data:/data/db
       - mongodb-config:/data/configdb
+      - ./docker/mongo-init-seed.js:/docker-entrypoint-initdb.d/01-seed-demo-requests.js:ro
     networks:
       - dcp-network
     restart: unless-stopped
@@ -67,6 +74,8 @@ networks:
     name: dcp-network
 
 volumes:
+  dcp-issuer-signing:
+    driver: local
   mongodb-data:
     driver: local
   mongodb-config:

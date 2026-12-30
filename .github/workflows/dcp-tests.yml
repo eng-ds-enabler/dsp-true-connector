@@ -19,7 +19,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  CONNECTOR_IMAGE_NAME: engineering-research-and-development/dsp-true-connector
+  CONNECTOR_IMAGE_NAME: eng-ds-enabler/dsp-true-connector
   DCP_ISSUER_IMAGE_NAME: dcp-issuer
 
 jobs:
@@ -116,9 +116,20 @@ jobs:
     needs: [build-connector-image, build-dcp-issuer-image]
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      packages: read
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+
+      - name: Log in to the Container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download DCP Issuer Docker image artifact
         uses: actions/download-artifact@v4

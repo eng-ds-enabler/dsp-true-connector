@@ -1,0 +1,90 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 data-testid="audit-heading">Audit Trail</h1>
+      <p class="page-subtitle">Browse recorded credential issuance, rejection, revocation, and key rotation events.</p>
+    </div>
+
+    <div class="header-controls">
+      <mat-form-field appearance="outline" class="event-filter">
+        <mat-label>Event Type</mat-label>
+        <mat-select
+          [(ngModel)]="selectedEventType"
+          (selectionChange)="onEventTypeChange()"
+          data-testid="audit-type-filter"
+        >
+          <mat-option *ngFor="let option of eventTypeOptions" [value]="option.value">
+            {{ option.label }}
+          </mat-option>
+        </mat-select>
+      </mat-form-field>
+
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="isLoading"
+        data-testid="refresh-audit-btn"
+        (click)="loadEvents()"
+      >
+        <mat-icon>refresh</mat-icon>
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <mat-card class="table-card">
+    <div *ngIf="isLoading" class="state-container" data-testid="audit-loading">
+      <mat-spinner diameter="40"></mat-spinner>
+    </div>
+
+    <div *ngIf="!isLoading && errorMessage" class="error-banner" role="alert" data-testid="audit-error">
+      <span>{{ errorMessage }}</span>
+      <button mat-button type="button" (click)="loadEvents()">Retry</button>
+    </div>
+
+    <div
+      *ngIf="!isLoading && !errorMessage && events.length === 0"
+      class="state-container empty-state"
+      data-testid="audit-empty"
+    >
+      <mat-icon class="empty-icon">history</mat-icon>
+      <p>No audit events recorded.</p>
+    </div>
+
+    <div *ngIf="!isLoading && !errorMessage && events.length > 0" class="table-wrapper">
+      <table mat-table [dataSource]="events" class="full-table" data-testid="audit-table">
+        <ng-container matColumnDef="timestamp">
+          <th mat-header-cell *matHeaderCellDef>Timestamp</th>
+          <td mat-cell *matCellDef="let ev">
+            {{ ev.timestamp ? (ev.timestamp | date : 'medium') : '—' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="eventType">
+          <th mat-header-cell *matHeaderCellDef>Event Type</th>
+          <td mat-cell *matCellDef="let ev">
+            <span class="event-badge">{{ ev.eventType }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="description">
+          <th mat-header-cell *matHeaderCellDef>Description</th>
+          <td mat-cell *matCellDef="let ev">{{ ev.description || '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="holderDid">
+          <th mat-header-cell *matHeaderCellDef>Holder DID</th>
+          <td mat-cell *matCellDef="let ev" class="mono">{{ ev.holderDid || '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="requestId">
+          <th mat-header-cell *matHeaderCellDef>Request ID</th>
+          <td mat-cell *matCellDef="let ev" class="mono">{{ ev.requestId || '—' }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+      </table>
+    </div>
+  </mat-card>
+</div>

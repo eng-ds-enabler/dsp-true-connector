@@ -1,7 +1,10 @@
 package it.eng.connector.integration.multitenant;
 
 import it.eng.catalog.exceptions.InternalServerErrorAPIException;
-import it.eng.catalog.model.*;
+import it.eng.catalog.model.Catalog;
+import it.eng.catalog.model.DataService;
+import it.eng.catalog.model.Dataset;
+import it.eng.catalog.model.Distribution;
 import it.eng.catalog.repository.CatalogRepository;
 import it.eng.catalog.repository.DataServiceRepository;
 import it.eng.catalog.repository.DatasetRepository;
@@ -10,7 +13,7 @@ import it.eng.catalog.serializer.CatalogSerializer;
 import it.eng.catalog.service.CatalogService;
 import it.eng.catalog.util.CatalogMockObjectUtil;
 import it.eng.connector.integration.BaseIntegrationTest;
-import it.eng.connector.util.TestUtil;
+import it.eng.tools.auth.ConnectorCredentialProvider;
 import it.eng.tools.model.Artifact;
 import it.eng.tools.model.ArtifactType;
 import it.eng.tools.model.Tenant;
@@ -21,8 +24,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithUserDetails;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.ArrayList;
@@ -30,8 +34,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -58,6 +61,8 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
     private ArtifactRepository artifactRepository;
     @Autowired
     private CatalogService catalogService;
+    @Autowired
+    private ConnectorCredentialProvider connectorCredentialProvider;
 
     private Catalog catalogA;
     private Catalog catalogB;
@@ -70,7 +75,7 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
     private final List<String> savedArtifactIds = new ArrayList<>();
 
     @BeforeEach
-    public void seedTwoTenants() {
+    public void seedTwoTenants() throws Exception {
         savedDataServiceIds.clear();
         savedDistributionIds.clear();
         savedArtifactIds.clear();
@@ -78,8 +83,8 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         ensureTenant(TENANT_A);
         ensureTenant(TENANT_B);
 
-        datasetA = buildAndSaveExternalDataset(TENANT_A);
-        datasetB = buildAndSaveExternalDataset(TENANT_B);
+        datasetA = buildAndSaveDataset(TENANT_A);
+        datasetB = buildAndSaveDataset(TENANT_B);
 
         catalogA = buildAndSaveCatalog(TENANT_A, datasetA);
         catalogB = buildAndSaveCatalog(TENANT_B, datasetB);
@@ -96,9 +101,11 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         }
         if (datasetA != null) {
             datasetRepository.deleteById(datasetA.getId());
+            deleteS3Object(getTenantBucketName(), datasetA.getId());
         }
         if (datasetB != null) {
             datasetRepository.deleteById(datasetB.getId());
+            deleteS3Object(getTenantBucketName(), datasetB.getId());
         }
         savedDistributionIds.forEach(distributionRepository::deleteById);
         savedDataServiceIds.forEach(dataServiceRepository::deleteById);
@@ -109,7 +116,7 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
 
     @Test
     @DisplayName("catalogRequest for tenant-a returns only tenant-a datasets, not tenant-b datasets")
-    @WithUserDetails(TestUtil.CONNECTOR_USER)
+    @WithMockUser(roles = "CONNECTOR")
     void catalogRequest_tenantA_doesNotReturnTenantBDatasets() throws Exception {
         String requestBody = CatalogSerializer.serializeProtocol(CatalogMockObjectUtil.CATALOG_REQUEST_MESSAGE);
         ResultActions result = mockMvc.perform(
@@ -127,12 +134,47 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
 
     @Test
     @DisplayName("dataset endpoint for tenant-a returns 404 when requesting a tenant-b dataset")
-    @WithUserDetails(TestUtil.CONNECTOR_USER)
+    @WithMockUser(roles = "CONNECTOR")
     void datasetById_tenantA_cannotAccessTenantBDataset() throws Exception {
         mockMvc.perform(
                 get("/" + TENANT_A + "/catalog/datasets/" + datasetB.getId())
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Connector token receives only data for the tenant selected by the protocol route")
+    void connectorTokenCanAddressTenantRoutesAndDataRemainsScoped() throws Exception {
+        String connectorToken = connectorCredentialProvider.issueConnectorToken();
+        assertNotNull(connectorToken);
+
+        String requestBody = CatalogSerializer.serializeProtocol(CatalogMockObjectUtil.CATALOG_REQUEST_MESSAGE);
+        String tenantAResponse = mockMvc.perform(post("/" + TENANT_A + "/catalog/request")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + connectorToken)
+                        .content(requestBody)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertTrue(tenantAResponse.contains(datasetA.getId()));
+        assertFalse(tenantAResponse.contains(datasetB.getId()));
+
+        String tenantBResponse = mockMvc.perform(post("/" + TENANT_B + "/catalog/request")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + connectorToken)
+                        .content(requestBody)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertTrue(tenantBResponse.contains(datasetB.getId()));
+        assertFalse(tenantBResponse.contains(datasetA.getId()));
+
+        mockMvc.perform(get("/" + TENANT_B + "/catalog/datasets/" + datasetB.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + connectorToken)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -156,21 +198,25 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
                     .id(tenantId)
                     .name(tenantId)
                     .participantId("urn:example:" + tenantId)
-                    .bucketName(s3Properties.getBucketName())
+                    .bucketName(getTenantBucketName())
                     .enabled(true)
                     .build());
         }
     }
 
     /**
-     * Creates and persists a dataset with an EXTERNAL artifact, bypassing the S3 file existence
-     * check in {@code CatalogService.getCatalog()}. All @DBRef-referenced entities are saved first
-     * so Spring Data can resolve them when the catalog is loaded.
+     * Creates and persists a dataset with a FILE artifact and uploads its S3 object, so the dataset passes
+     * the S3 file existence check in {@code CatalogService.getCatalog()}. All @DBRef-referenced entities are
+     * saved first so Spring Data can resolve them when the catalog is loaded.
      *
      * @param tenantId the tenant to associate with all created entities
      * @return the saved dataset
+     * @throws Exception if the S3 upload fails
      */
-    private Dataset buildAndSaveExternalDataset(String tenantId) {
+    private Dataset buildAndSaveDataset(String tenantId) throws Exception {
+        String datasetId = createNewId();
+        uploadS3Object(getTenantBucketName(), datasetId);
+
         // Save DataService first to get a database-assigned ID
         DataService savedDataService = dataServiceRepository.save(CatalogMockObjectUtil.createNewDataService(tenantId));
         savedDataServiceIds.add(savedDataService.getId());
@@ -185,18 +231,18 @@ public class CrossTenantIsolationIT extends BaseIntegrationTest {
         Distribution savedDistribution = distributionRepository.save(distribution);
         savedDistributionIds.add(savedDistribution.getId());
 
-        // Save EXTERNAL artifact so @DBRef from Dataset resolves correctly
+        // Save FILE artifact so @DBRef from Dataset resolves correctly
         Artifact savedArtifact = artifactRepository.save(
                 Artifact.Builder.newInstance()
-                        .artifactType(ArtifactType.EXTERNAL)
-                        .filename("external-data.txt")
-                        .value("http://external-data.example.com/" + tenantId)
+                        .artifactType(ArtifactType.FILE)
+                        .filename("data.txt")
+                        .value(datasetId)
                         .build());
         savedArtifactIds.add(savedArtifact.getId());
 
         // Build and save Dataset referencing saved Distribution and Artifact
         Dataset dataset = Dataset.Builder.newInstance()
-                .id(createNewId())
+                .id(datasetId)
                 .hasPolicy(new HashSet<>(Collections.singletonList(CatalogMockObjectUtil.createNewOffer())))
                 .distribution(new HashSet<>(Collections.singletonList(savedDistribution)))
                 .artifact(savedArtifact)

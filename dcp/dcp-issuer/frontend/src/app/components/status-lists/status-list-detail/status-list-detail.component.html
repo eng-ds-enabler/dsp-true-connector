@@ -1,0 +1,118 @@
+<div class="page-container">
+  <div class="top-nav">
+    <a mat-button routerLink="/status-lists" data-testid="back-to-status-lists">
+      <mat-icon>arrow_back</mat-icon>
+      Back to Status Lists
+    </a>
+  </div>
+
+  <div *ngIf="isLoading" class="state-container" data-testid="status-list-loading">
+    <mat-spinner diameter="40"></mat-spinner>
+  </div>
+
+  <div *ngIf="!isLoading && errorMessage" class="error-banner" role="alert" data-testid="status-list-error">
+    <span>{{ errorMessage }}</span>
+    <button mat-button type="button" (click)="loadStatusList()">Retry</button>
+  </div>
+
+  <mat-card *ngIf="!isLoading && !errorMessage && statusList" class="detail-card">
+    <div class="card-header">
+      <div>
+        <h1 data-testid="status-list-detail-heading">Status List</h1>
+        <p class="mono subtitle" data-testid="status-list-id">{{ statusList.id }}</p>
+      </div>
+      <span class="status-badge status-issued">{{ statusList.statusPurpose }}</span>
+    </div>
+
+    <div class="details-grid">
+      <div class="detail-item">
+        <span class="detail-label">Profile</span>
+        <span class="detail-value mono">{{ statusList.profile || '—' }}</span>
+      </div>
+      <div class="detail-item">
+        <span class="detail-label">Allocated / Capacity</span>
+        <span class="detail-value" data-testid="status-list-allocated">
+          {{ statusList.allocatedCount }} / {{ statusList.size }}
+        </span>
+      </div>
+      <div class="detail-item">
+        <span class="detail-label">Revoked Count</span>
+        <span class="detail-value" data-testid="status-list-revoked-count">
+          {{ statusList.revokedCount }}
+        </span>
+      </div>
+      <div class="detail-item">
+        <span class="detail-label">Created At</span>
+        <span class="detail-value">
+          {{ statusList.createdAt ? (statusList.createdAt | date : 'medium') : '—' }}
+        </span>
+      </div>
+      <div class="detail-item full-span">
+        <span class="detail-label">Public Status List URL</span>
+        <a
+          class="detail-value mono"
+          [href]="statusList.url"
+          target="_blank"
+          rel="noopener"
+          data-testid="status-list-public-url"
+        >
+          {{ statusList.url }}
+        </a>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Revoked Indices</h2>
+      <div *ngIf="statusList.revokedIndices.length > 0" class="indices-list" data-testid="revoked-indices">
+        <span *ngFor="let idx of statusList.revokedIndices" class="status-badge status-rejected">
+          #{{ idx }}
+        </span>
+      </div>
+      <p *ngIf="statusList.revokedIndices.length === 0" class="empty-note" data-testid="no-revoked-indices">
+        No entries have been revoked in this status list.
+      </p>
+    </div>
+
+    <div class="section revoke-section">
+      <h2>Revoke Credential Entry</h2>
+      <p class="section-hint">
+        Enter the allocated <code>statusListIndex</code> of the credential to revoke. Revocation is irreversible.
+      </p>
+
+      <div class="revoke-form">
+        <mat-form-field appearance="outline" class="index-input">
+          <mat-label>Status List Index</mat-label>
+          <input
+            matInput
+            type="number"
+            min="0"
+            [(ngModel)]="revokeIndexInput"
+            placeholder="0"
+            data-testid="revoke-index-input"
+          />
+        </mat-form-field>
+
+        <button
+          mat-flat-button
+          color="warn"
+          type="button"
+          [disabled]="isRevoking || statusList.allocatedCount === 0"
+          data-testid="revoke-entry-btn"
+          (click)="confirmRevoke()"
+        >
+          <mat-icon>block</mat-icon>
+          Revoke Entry
+        </button>
+      </div>
+
+      <div
+        *ngIf="revokeValidationError"
+        class="validation-error"
+        role="alert"
+        data-testid="revoke-validation-error"
+      >
+        {{ revokeValidationError }}
+      </div>
+    </div>
+  </mat-card>
+</div>

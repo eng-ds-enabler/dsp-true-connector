@@ -6,10 +6,15 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import it.eng.dcp.common.participant.ParticipantContext;
+
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Configuration properties for the DCP module.
@@ -30,16 +35,16 @@ public class DcpProperties {
     private String connectorDidVerifier;
 
     /**
-     * Enable automatic path-based endpoint registration.
-     * If true, controller will register endpoints based on DID path segments.
-     * If false, only /.well-known/did.json will be registered.
+     * Enable automatic path-based DID document endpoint registration.
+     * In fixed mode, this registers routes derived from the configured DID path. In path mode, it registers the
+     * generic participant route {@code /{participantContextId}/did.json}. If false, no path-based DID routes are registered.
      * Default: true
      */
     private boolean autoRegisterPathEndpoints = true;
 
     /**
-     * Enable legacy convenience endpoints (e.g., /issuer/did.json).
-     * If false, only W3C-compliant endpoints will be registered.
+     * Enable fixed-mode compatibility aliases, including the last-segment alias of a deep-path DID and the
+     * root well-known alias for a DID with a path. Path mode never serves the root route.
      * Default: true (for backward compatibility)
      */
     private boolean enableLegacyEndpoints = true;
@@ -50,9 +55,18 @@ public class DcpProperties {
     /** Host name or IP address. */
     private String host = "localhost";
 
+    /**
+     * Development switch: allow {@code http} only when local server TLS is disabled. HTTPS requests still validate
+     * certificates and hostnames, and internal network targets still require an explicit allow-list entry.
+     */
+    private boolean allowInsecureHttp = false;
+
     /** Allowed clock skew in seconds for token validation. Defaults to 120 seconds. */
     @Min(0)
     private int clockSkewSeconds = 120;
+
+    /** Self-Issued ID Token validation limits. */
+    private Token token = new Token();
 
     /** Keystore configuration. */
     private Keystore keystore = new Keystore();
@@ -71,6 +85,107 @@ public class DcpProperties {
 
     /** Service entries to include in the DID document. */
     private List<ServiceEntry> serviceEntries = new ArrayList<>();
+
+    /** Participant context resolution. */
+    private Participant participant = new Participant();
+
+    /** Base paths of the DCP controllers. */
+    private BasePath basePath = new BasePath();
+
+    /** HTTP transport and destination restrictions for outbound DCP requests. */
+    private Http http = new Http();
+
+    /**
+     * How long the public key of a rotated signing key stays published in the DID document, so that
+     * tokens signed just before the rotation still verify. Defaults to 24 hours.
+     */
+    private Duration keyGracePeriod = Duration.ofHours(24);
+
+    /**
+     * Returns the base paths of the DCP and the issuer controllers.
+     *
+     * @return the configured base paths
+     */
+    public Set<String> basePaths() {
+        return Set.of(basePath.getDcp(), basePath.getIssuer());
+    }
+
+    /**
+     * Strategy to determine the participant context of a request.
+     */
+    public enum ParticipantResolver {
+        /** Every request addresses the single configured participant. */
+        FIXED,
+        /** The participant is the path segment before the DCP base path. */
+        PATH
+    }
+
+    /**
+     * Participant context configuration.
+     */
+    @Setter
+    @Getter
+    public static class Participant {
+        /** Resolver strategy: {@code fixed} (default) or {@code path}. */
+        private ParticipantResolver resolver = ParticipantResolver.FIXED;
+
+        /** ID of the single participant context built from these properties. */
+        private String id = ParticipantContext.DEFAULT_ID;
+
+        /**
+         * IDs that no participant may use, because they collide with zone prefixes. The configured DCP
+         * base paths are always reserved in addition.
+         */
+        private Set<String> reservedIds = new LinkedHashSet<>(List.of(
+                "internal", "api", "actuator", ".well-known", "connector", "catalog", "negotiations", "transfers",
+                "consumer"));
+    }
+
+    /**
+     * Base paths of the DCP controllers.
+     */
+    @Setter
+    @Getter
+    public static class BasePath {
+        /** Base path of the holder / credential service endpoints. */
+        private String dcp = "dcp";
+
+        /** Base path of the issuer endpoints. */
+        private String issuer = "issuer";
+    }
+
+    /**
+     * Limits and internal-host exceptions for outbound DCP requests.
+     */
+    @Setter
+    @Getter
+    public static class Http {
+        /** Maximum duration for establishing an outbound connection, in seconds. */
+        @Min(1)
+        private int connectTimeoutSeconds = 10;
+
+        /** Maximum duration for reading an outbound response, in seconds. */
+        @Min(1)
+        private int readTimeoutSeconds = 30;
+
+        /** Maximum DID document response size, in bytes. */
+        @Min(1)
+        private int maxDidDocumentBytes = 1024 * 1024;
+
+        /** Exact hostnames or IP literals allowed to resolve to internal addresses. */
+        private Set<String> allowedInternalHosts = new LinkedHashSet<>();
+    }
+
+    /**
+     * Self-Issued ID Token validation limits.
+     */
+    @Setter
+    @Getter
+    public static class Token {
+        /** Maximum accepted token lifetime in seconds. */
+        @Min(1)
+        private long maxLifetimeSeconds = 600;
+    }
 
     /**
      * Keystore configuration.

@@ -76,11 +76,11 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         catalogRepository.deleteAll();
         artifactRepository.deleteAll();
         datasetRepository.deleteAll();
-        if (s3BucketProvisionService.bucketExists(s3Properties.getBucketName())) {
-            List<String> files = s3ClientService.listFiles(s3Properties.getBucketName());
+        if (s3BucketProvisionService.bucketExists(getTenantBucketName())) {
+            List<String> files = s3ClientService.listFiles(getTenantBucketName());
             if (files != null) {
                 for (String file : files) {
-                    s3ClientService.deleteFile(s3Properties.getBucketName(), file);
+                    s3ClientService.deleteFile(getTenantBucketName(), file);
                 }
             }
         }
@@ -90,13 +90,15 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     @DisplayName("Dataset API - get by id")
     @WithUserDetails(TestUtil.API_USER)
     public void getDatasetById() throws Exception {
-        Artifact artifactExternal = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
+        Artifact artifactSecondFile = Artifact.Builder.newInstance()
+                .artifactType(ArtifactType.FILE)
+                .contentType(MediaType.APPLICATION_JSON.getType())
                 .createdBy(CatalogMockObjectUtil.CREATOR)
                 .created(CatalogMockObjectUtil.NOW)
                 .lastModifiedDate(CatalogMockObjectUtil.NOW)
                 .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/employees")
+                .filename("Employees-2.txt")
+                .value(new ObjectId().toHexString())
                 .build();
 
         Artifact artifactFile = Artifact.Builder.newInstance()
@@ -113,17 +115,17 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         Dataset datasetFile = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
                 .artifact(artifactFile)
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
-        Dataset datasetExternal = Dataset.Builder.newInstance()
+        Dataset datasetSecondFile = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .artifact(artifactExternal)
-                .tenantId("engineering")
+                .artifact(artifactSecondFile)
+                .tenantId("engineering-a")
                 .build();
 
         datasetRepository.save(datasetFile);
-        datasetRepository.save(datasetExternal);
+        datasetRepository.save(datasetSecondFile);
 
         TypeReference<GenericApiResponse<List<Dataset>>> typeRef = new TypeReference<GenericApiResponse<List<Dataset>>>() {
         };
@@ -147,28 +149,30 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     @DisplayName("Dataset API - get all")
     @WithUserDetails(TestUtil.API_USER)
     public void getAllDatasets() throws Exception {
-        Artifact artifactExternal = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
+        Artifact artifactSecondFile = Artifact.Builder.newInstance()
+                .artifactType(ArtifactType.FILE)
+                .contentType(MediaType.APPLICATION_JSON.getType())
                 .createdBy(CatalogMockObjectUtil.CREATOR)
                 .created(CatalogMockObjectUtil.NOW)
                 .lastModifiedDate(CatalogMockObjectUtil.NOW)
                 .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/employees")
+                .filename("Employees-2.txt")
+                .value(new ObjectId().toHexString())
                 .build();
 
-        Dataset datasetExternal = Dataset.Builder.newInstance()
+        Dataset datasetSecondFile = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .artifact(artifactExternal)
-                .tenantId("engineering")
+                .artifact(artifactSecondFile)
+                .tenantId("engineering-a")
                 .build();
 
-        datasetRepository.save(datasetExternal);
+        datasetRepository.save(datasetSecondFile);
 
         TypeReference<GenericApiResponse<Dataset>> typeRef = new TypeReference<GenericApiResponse<Dataset>>() {
         };
 
         MvcResult resultSingle = mockMvc.perform(
-                        get(ApiEndpoints.CATALOG_DATASETS_V1 + "/" + datasetExternal.getId()))
+                        get(ApiEndpoints.CATALOG_DATASETS_V1 + "/" + datasetSecondFile.getId()))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -178,7 +182,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         assertNotNull(apiRespSingle);
         assertTrue(apiRespSingle.isSuccess());
         // Object equals won't work because the db Dataset has version
-        assertEquals(datasetExternal.getId(), apiRespSingle.getData().getId());
+        assertEquals(datasetSecondFile.getId(), apiRespSingle.getData().getId());
 
     }
 
@@ -205,84 +209,22 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Dataset API - upload external")
-    @WithUserDetails(TestUtil.API_USER)
-    public void uploadArtifactExternal() throws Exception {
-        int initialDatasetSize = datasetRepository.findAll().size();
-        int initialArtifactSize = artifactRepository.findAll().size();
-
-        Catalog catalog = Catalog.Builder.newInstance()
-                .dataset(Set.of())
-                .tenantId("engineering")
-                .build();
-
-        catalogRepository.save(catalog);
-
-        Dataset dataset = Dataset.Builder.newInstance()
-                .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .tenantId("engineering")
-                .build();
-
-
-        TypeReference<GenericApiResponse<Dataset>> typeRef = new TypeReference<GenericApiResponse<Dataset>>() {
-        };
-
-        MockPart datasetPart = new MockPart("dataset",
-                Objects.requireNonNull(CatalogSerializer.serializePlain(dataset)).getBytes());
-        MockPart urlPart = new MockPart("url", CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue().getBytes());
-
-        MvcResult result = mockMvc.perform(
-                        multipart(ApiEndpoints.CATALOG_DATASETS_V1)
-                                .part(datasetPart).part(urlPart))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        String json = result.getResponse().getContentAsString();
-        GenericApiResponse<Dataset> apiResp = CatalogSerializer.deserializePlain(json, typeRef);
-
-        // check if response is correct
-        assertNotNull(apiResp);
-        assertTrue(apiResp.isSuccess());
-        assertEquals(dataset.getId(), apiResp.getData().getId());
-        assertTrue(dataset.getHasPolicy().contains(CatalogMockObjectUtil.OFFER));
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), apiResp.getData().getArtifact().getValue());
-        assertEquals(ArtifactType.EXTERNAL, apiResp.getData().getArtifact().getArtifactType());
-
-        // check if the Dataset is inserted in the database
-        Dataset datasetFromDb = datasetRepository.findById(dataset.getId()).get();
-
-        assertTrue(datasetFromDb.getHasPolicy().contains(CatalogMockObjectUtil.OFFER));
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), datasetFromDb.getArtifact().getValue());
-        assertEquals(ArtifactType.EXTERNAL, datasetFromDb.getArtifact().getArtifactType());
-        assertEquals(initialDatasetSize + 1, datasetRepository.findAll().size());
-
-        // check if the artifact is inserted in the database
-        Artifact artifactFromDb = artifactRepository.findById(datasetFromDb.getArtifact().getId()).get();
-
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), artifactFromDb.getValue());
-        assertEquals(ArtifactType.EXTERNAL, artifactFromDb.getArtifactType());
-        assertEquals(initialArtifactSize + 1, artifactRepository.findAll().size());
-
-    }
-
-    @Test
     @DisplayName("Dataset API - upload file")
     @WithUserDetails(TestUtil.API_USER)
     public void uploadArtifactFile() throws Exception {
         int initialDatasetSize = datasetRepository.findAll().size();
         int initialArtifactSize = artifactRepository.findAll().size();
-        int startingBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
+        int startingBucketFileCount = s3ClientService.listFiles(getTenantBucketName()).size();
 
         Dataset dataset = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
         datasetRepository.save(dataset);
 
         Catalog catalog = Catalog.Builder.newInstance()
                 .dataset(Set.of(dataset))
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
         catalogRepository.save(catalog);
@@ -339,7 +281,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         assertEquals(initialArtifactSize + 1, artifactRepository.findAll().size());
 
         MockHttpServletResponse mockHttpServletResponse = new MockHttpServletResponse();
-        s3ClientService.downloadFile(s3Properties.getBucketName(), artifactFromDb.getValue(), mockHttpServletResponse);
+        s3ClientService.downloadFile(getTenantBucketName(), artifactFromDb.getValue(), mockHttpServletResponse);
 
         ResponseBytes<GetObjectResponse> fileFromStorage = ResponseBytes.fromByteArray(GetObjectResponse.builder()
                         .contentType(mockHttpServletResponse.getContentType())
@@ -358,12 +300,12 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Dataset API - fail, no URL nor File")
+    @DisplayName("Dataset API - fail, no file")
     @WithUserDetails(TestUtil.API_USER)
     public void uploadArtifactFail() throws Exception {
         Dataset dataset = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
         TypeReference<GenericApiResponse<String>> typeRef = new TypeReference<GenericApiResponse<String>>() {
@@ -390,32 +332,51 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Dataset API - update from external to file")
+    @DisplayName("Dataset API - replace file: the new file is kept in S3 and the old artifact is deleted")
     @WithUserDetails(TestUtil.API_USER)
-    public void updateArtifactExternalToFile() throws Exception {
-        Artifact artifactExternal = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
+    public void updateArtifactFileToFile() throws Exception {
+        Dataset dataset = Dataset.Builder.newInstance()
+                .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
+                .tenantId("engineering-a")
+                .build();
+
+        MockMultipartFile oldFile = new MockMultipartFile(
+                "file",
+                "old.txt",
+                MediaType.TEXT_PLAIN_VALUE,
+                "Old content".getBytes()
+        );
+        s3ClientService.uploadFile(oldFile.getInputStream(), createS3EndpointProperties(dataset.getId()),
+                        oldFile.getContentType(),
+                        ContentDisposition.attachment().filename(oldFile.getOriginalFilename()).build().toString())
+                .get();
+
+        Artifact oldArtifact = Artifact.Builder.newInstance()
+                .artifactType(ArtifactType.FILE)
+                .contentType(oldFile.getContentType())
                 .createdBy(CatalogMockObjectUtil.CREATOR)
                 .created(CatalogMockObjectUtil.NOW)
                 .lastModifiedDate(CatalogMockObjectUtil.NOW)
                 .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/employees")
+                .filename(oldFile.getOriginalFilename())
+                .value(dataset.getId())
                 .build();
 
-        Dataset dataset = Dataset.Builder.newInstance()
-                .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .artifact(artifactExternal)
-                .tenantId("engineering")
+        Dataset datasetWithFile = Dataset.Builder.newInstance()
+                .id(dataset.getId())
+                .hasPolicy(dataset.getHasPolicy())
+                .artifact(oldArtifact)
+                .tenantId("engineering-a")
                 .build();
 
         Catalog catalog = Catalog.Builder.newInstance()
-                .dataset(Set.of(dataset))
-                .tenantId("engineering")
+                .dataset(Set.of(datasetWithFile))
+                .tenantId("engineering-a")
                 .build();
 
         catalogRepository.save(catalog);
-        artifactRepository.save(artifactExternal);
-        datasetRepository.save(dataset);
+        artifactRepository.save(oldArtifact);
+        datasetRepository.save(datasetWithFile);
 
         String fileContent = "Hello, World!";
 
@@ -444,7 +405,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
 
         int initialDatasetSize = datasetRepository.findAll().size();
         int initialArtifactSize = artifactRepository.findAll().size();
-        int startingBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
+        int startingBucketFileCount = s3ClientService.listFiles(getTenantBucketName()).size();
 
         MvcResult result = mockMvc.perform(
                         builder.file(filePart))
@@ -478,9 +439,10 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         assertEquals(filePart.getContentType(), artifactFromDb.getContentType());
         assertEquals(ArtifactType.FILE, artifactFromDb.getArtifactType());
         assertEquals(initialArtifactSize, artifactRepository.findAll().size());
+        assertEquals(Optional.empty(), artifactRepository.findById(oldArtifact.getId()));
 
         MockHttpServletResponse mockHttpServletResponse = new MockHttpServletResponse();
-        s3ClientService.downloadFile(s3Properties.getBucketName(), artifactFromDb.getValue(), mockHttpServletResponse);
+        s3ClientService.downloadFile(getTenantBucketName(), artifactFromDb.getValue(), mockHttpServletResponse);
 
         ResponseBytes<GetObjectResponse> fileFromStorage = ResponseBytes.fromByteArray(GetObjectResponse.builder()
                         .contentType(mockHttpServletResponse.getContentType())
@@ -493,126 +455,8 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         assertEquals(filePart.getContentType(), fileFromStorage.response().contentType());
         assertEquals(filePart.getOriginalFilename(), contentDisposition.getFilename());
         assertEquals(fileContent, fileFromStorage.asUtf8String());
-        // + 1 from test
-        checkIfEndBucketFileCountIsAsExpected(startingBucketFileCount + 1);
-    }
-
-    @Test
-    @DisplayName("Dataset API - update from file to external")
-    @WithUserDetails(TestUtil.API_USER)
-    public void updateArtifactFileToExternal() throws Exception {
-
-        Dataset dataset = Dataset.Builder.newInstance()
-                .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .tenantId("engineering")
-                .build();
-
-        String fileContent = "Hello, World!";
-
-        MockMultipartFile file
-                = new MockMultipartFile(
-                "file",
-                "hello.txt",
-                MediaType.TEXT_PLAIN_VALUE,
-                fileContent.getBytes()
-        );
-
-        ContentDisposition contentDisposition = ContentDisposition.attachment()
-                .filename(file.getOriginalFilename())
-                .build();
-
-        Map<String, String> destinationS3Properties = createS3EndpointProperties(dataset.getId());
-
-        try {
-            s3ClientService.uploadFile(file.getInputStream(), destinationS3Properties,
-                            file.getContentType(), contentDisposition.toString())
-                    .get();
-        } catch (Exception e) {
-            throw new Exception("File storing aborted, " + e.getLocalizedMessage());
-        }
-
-        Artifact artifactFile = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.FILE)
-                .contentType(file.getContentType())
-                .createdBy(CatalogMockObjectUtil.CREATOR)
-                .created(CatalogMockObjectUtil.NOW)
-                .lastModifiedDate(CatalogMockObjectUtil.NOW)
-                .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .filename(file.getOriginalFilename())
-                .value(dataset.getId())
-                .build();
-
-        Dataset datasetWithFile = Dataset.Builder.newInstance()
-                .id(dataset.getId())
-                .hasPolicy(dataset.getHasPolicy())
-                .artifact(artifactFile)
-                .tenantId("engineering")
-                .build();
-
-        Catalog catalog = Catalog.Builder.newInstance()
-                .dataset(Set.of(dataset))
-                .tenantId("engineering")
-                .build();
-
-        catalogRepository.save(catalog);
-        artifactRepository.save(artifactFile);
-        datasetRepository.save(datasetWithFile);
-
-        MockPart urlPart = new MockPart("url", CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue().getBytes());
-
-        TypeReference<GenericApiResponse<Dataset>> typeRef = new TypeReference<GenericApiResponse<Dataset>>() {
-        };
-
-        Thread.sleep(2000); // wait for S3 finishing any pending operations
-
-        int initialDatasetSize = datasetRepository.findAll().size();
-        int initialArtifactSize = artifactRepository.findAll().size();
-        int startingBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
-
-        MockMultipartHttpServletRequestBuilder builder =
-                MockMvcRequestBuilders.multipart(ApiEndpoints.CATALOG_DATASETS_V1 + "/" + datasetWithFile.getId());
-        builder.with(new RequestPostProcessor() {
-            @Override
-            public MockHttpServletRequest postProcessRequest(MockHttpServletRequest request) {
-                request.setMethod("PUT");
-                return request;
-            }
-        });
-
-        MvcResult result = mockMvc.perform(
-                        builder.part(urlPart))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        String json = result.getResponse().getContentAsString();
-        GenericApiResponse<Dataset> apiResp = CatalogSerializer.deserializePlain(json, typeRef);
-
-        // check if response is correct
-        assertNotNull(apiResp);
-        assertTrue(apiResp.isSuccess());
-        assertEquals(datasetWithFile.getId(), apiResp.getData().getId());
-        assertTrue(datasetWithFile.getHasPolicy().contains(CatalogMockObjectUtil.OFFER));
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), apiResp.getData().getArtifact().getValue());
-        assertEquals(ArtifactType.EXTERNAL, apiResp.getData().getArtifact().getArtifactType());
-
-        // check if the Dataset is inserted in the database
-        Dataset datasetFromDb = datasetRepository.findById(datasetWithFile.getId()).get();
-
-        assertTrue(datasetFromDb.getHasPolicy().contains(CatalogMockObjectUtil.OFFER));
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), datasetFromDb.getArtifact().getValue());
-        assertEquals(ArtifactType.EXTERNAL, datasetFromDb.getArtifact().getArtifactType());
-        assertEquals(initialDatasetSize, datasetRepository.findAll().size());
-
-        // check if the artifact is inserted in the database
-        Artifact artifactFromDb = artifactRepository.findById(datasetFromDb.getArtifact().getId()).get();
-
-        assertEquals(CatalogMockObjectUtil.ARTIFACT_EXTERNAL.getValue(), artifactFromDb.getValue());
-        assertEquals(ArtifactType.EXTERNAL, artifactFromDb.getArtifactType());
-        assertEquals(initialArtifactSize, artifactRepository.findAll().size());
-
-        // check if the file is deleted from S3
-        checkIfEndBucketFileCountIsAsExpected(startingBucketFileCount - 1);
+        // the new file overwrites the old one under the same key (the dataset id) and is not deleted
+        checkIfEndBucketFileCountIsAsExpected(startingBucketFileCount);
     }
 
     @Test
@@ -622,12 +466,12 @@ public class DatasetAPIIT extends BaseIntegrationTest {
 
         Dataset dataset = Dataset.Builder.newInstance()
                 .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
         Catalog catalog = Catalog.Builder.newInstance()
                 .dataset(Set.of(dataset))
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
         String fileContent = "Hello, World!";
@@ -669,7 +513,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
                 .id(dataset.getId())
                 .hasPolicy(dataset.getHasPolicy())
                 .artifact(artifactFile)
-                .tenantId("engineering")
+                .tenantId("engineering-a")
                 .build();
 
         artifactRepository.save(artifactFile);
@@ -680,7 +524,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
 
         int initialDatasetSize = datasetRepository.findAll().size();
         int initialArtifactSize = artifactRepository.findAll().size();
-        int startingBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
+        int startingBucketFileCount = s3ClientService.listFiles(getTenantBucketName()).size();
 
         TypeReference<GenericApiResponse<String>> typeRef = new TypeReference<GenericApiResponse<String>>() {
         };
@@ -714,73 +558,13 @@ public class DatasetAPIIT extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Dataset API - delete dataset with external")
-    @WithUserDetails(TestUtil.API_USER)
-    public void deleteDatasetWithExternal() throws Exception {
-
-        Artifact artifactExternal = Artifact.Builder.newInstance()
-                .artifactType(ArtifactType.EXTERNAL)
-                .createdBy(CatalogMockObjectUtil.CREATOR)
-                .created(CatalogMockObjectUtil.NOW)
-                .lastModifiedDate(CatalogMockObjectUtil.NOW)
-                .lastModifiedBy(CatalogMockObjectUtil.CREATOR)
-                .value("https://example.com/employees")
-                .build();
-
-        Dataset dataset = Dataset.Builder.newInstance()
-                .hasPolicy(Set.of(CatalogMockObjectUtil.OFFER))
-                .artifact(artifactExternal)
-                .tenantId("engineering")
-                .build();
-
-        Catalog catalog = Catalog.Builder.newInstance()
-                .dataset(Set.of(dataset))
-                .tenantId("engineering")
-                .build();
-
-        catalogRepository.save(catalog);
-        artifactRepository.save(artifactExternal);
-        datasetRepository.save(dataset);
-
-        int initialDatasetSize = datasetRepository.findAll().size();
-        int initialArtifactSize = artifactRepository.findAll().size();
-
-        TypeReference<GenericApiResponse<String>> typeRef = new TypeReference<GenericApiResponse<String>>() {
-        };
-
-        MvcResult result = mockMvc.perform(
-                        delete(ApiEndpoints.CATALOG_DATASETS_V1 + "/" + dataset.getId()))
-                .andExpect(status().isOk())
-                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-                .andReturn();
-
-        String json = result.getResponse().getContentAsString();
-        GenericApiResponse<String> apiResp = CatalogSerializer.deserializePlain(json, typeRef);
-
-        // check if response is correct
-        assertNotNull(apiResp);
-        assertTrue(apiResp.isSuccess());
-        assertNull(apiResp.getData());
-        assertNotNull(apiResp.getMessage());
-
-        // check if the Dataset is deleted from the database
-        assertEquals(Optional.empty(), datasetRepository.findById(dataset.getId()));
-        assertEquals(initialDatasetSize - 1, datasetRepository.findAll().size());
-
-        // check if the artifact is deleted from the database
-        assertEquals(Optional.empty(), artifactRepository.findById(artifactExternal.getId()));
-        assertEquals(initialArtifactSize - 1, artifactRepository.findAll().size());
-
-    }
-
-    @Test
     @DisplayName("Dataset API - delete fail")
     @WithUserDetails(TestUtil.API_USER)
     public void deleteDatasetFail() throws Exception {
 
         int initialDatasetSize = datasetRepository.findAll().size();
         int initialArtifactSize = artifactRepository.findAll().size();
-        int startingBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
+        int startingBucketFileCount = s3ClientService.listFiles(getTenantBucketName()).size();
 
         TypeReference<GenericApiResponse<String>> typeRef = new TypeReference<GenericApiResponse<String>>() {
         };
@@ -804,7 +588,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         // check that the count hasn't changed
         assertEquals(initialDatasetSize, datasetRepository.findAll().size());
         assertEquals(initialArtifactSize, artifactRepository.findAll().size());
-        assertEquals(startingBucketFileCount, s3ClientService.listFiles(s3Properties.getBucketName()).size());
+        assertEquals(startingBucketFileCount, s3ClientService.listFiles(getTenantBucketName()).size());
 
     }
 
@@ -815,7 +599,7 @@ public class DatasetAPIIT extends BaseIntegrationTest {
         // this is to ensure that the test functions correctly since the count will never -10000
         int endBucketFileCount = -10000;
         for (int i = 0; i < maxRetries; i++) {
-            endBucketFileCount = s3ClientService.listFiles(s3Properties.getBucketName()).size();
+            endBucketFileCount = s3ClientService.listFiles(getTenantBucketName()).size();
             if (endBucketFileCount == expectedEndBucketFileCount) break;
             log.debug("Waiting for S3 bucket file count to stabilize. Current count: {}", endBucketFileCount);
             Thread.sleep(delayMs);

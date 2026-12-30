@@ -3,7 +3,7 @@
 Development for new connector, based on Dataspace Protocol, will be based on Scrum like approach. To do this following
 guidelines are defined and will be required to follow it.
 
-[Project dashboard](https://github.com/users/Engineering-Research-and-Development/projects/2)
+[Project dashboard](https://github.com/users/eng-ds-enabler/projects/2)
 Currently this project is private so you will have to request access to it.
 
 This dashboard is used to keep track of backlog, current set of tasks that will be addressed in "sprint", tasks that are

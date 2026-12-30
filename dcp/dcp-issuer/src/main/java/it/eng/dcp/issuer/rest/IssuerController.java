@@ -5,10 +5,13 @@ import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.model.CredentialRequestMessage;
 import it.eng.dcp.common.model.DCPConstants;
 import it.eng.dcp.common.model.IssuerMetadata;
+import it.eng.dcp.common.response.DcpErrorResponse;
 import it.eng.dcp.issuer.service.IssuerService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,11 +26,15 @@ import java.util.Optional;
  * REST controller for issuer-side credential operations.
  */
 @RestController
-@RequestMapping(path = "/issuer", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(path = "/${dcp.base-path.issuer:issuer}", produces = MediaType.APPLICATION_JSON_VALUE)
 @Slf4j
 public class IssuerController {
 
     private final IssuerService issuerService;
+
+    /** Base path of the issuer controllers, {@code dcp.base-path.issuer}. */
+    @Value("${dcp.base-path.issuer:issuer}")
+    private String issuerBasePath = "issuer";
 
     @Autowired
     public IssuerController(IssuerService issuerService) {
@@ -44,7 +51,7 @@ public class IssuerController {
     @GetMapping(path = "/metadata")
     public ResponseEntity<?> getMetadata(@RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Missing or invalid Authorization header");
+            return error(HttpStatus.UNAUTHORIZED);
         }
         String token = authorization.substring("Bearer ".length());
 
@@ -53,11 +60,11 @@ public class IssuerController {
             IssuerMetadata metadata = issuerService.getMetadata();
             return ResponseEntity.ok(metadata);
         } catch (SecurityException e) {
-            log.warn("Authorization failed for metadata request: {}", e.getMessage());
-            return ResponseEntity.status(401).body("Unauthorized: " + e.getMessage());
+            log.warn("Authorization failed for metadata request");
+            return error(HttpStatus.UNAUTHORIZED);
         } catch (Exception e) {
             log.error("Error retrieving metadata: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -76,28 +83,28 @@ public class IssuerController {
         log.info("Received credential request creation");
 
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Missing or invalid Authorization header");
+            return error(HttpStatus.UNAUTHORIZED);
         }
         String token = authorization.substring("Bearer ".length());
 
         try {
             JWTClaimsSet jwtClaimsSet = issuerService.authorizeRequest(token, requestMessage.getHolderPid());
-            CredentialRequest request = issuerService.createCredentialRequest(requestMessage, jwtClaimsSet.getSubject());
+            CredentialRequest request = issuerService.createCredentialRequest(requestMessage, jwtClaimsSet);
 
             log.info("Created credential request: issuerPid={}, holderPid={}, credentials={}",
                     request.getIssuerPid(), request.getHolderPid(), request.getCredentialIds());
 
-            String location = "/issuer/requests/" + request.getIssuerPid();
+            String location = "/" + issuerBasePath + "/requests/" + request.getIssuerPid();
             return ResponseEntity.created(URI.create(location)).header(HttpHeaders.LOCATION, location).build();
         } catch (SecurityException e) {
-            log.warn("Authorization failed: {}", e.getMessage());
-            return ResponseEntity.status(401).body("Unauthorized: " + e.getMessage());
+            log.warn("Authorization failed for credential request");
+            return error(HttpStatus.UNAUTHORIZED);
         } catch (IllegalArgumentException e) {
             log.warn("Invalid request: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Invalid request: " + e.getMessage());
+            return error(HttpStatus.BAD_REQUEST);
         } catch (Exception e) {
             log.error("Error creating credential request: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -116,17 +123,18 @@ public class IssuerController {
 
         // Validate authorization header
         if (authorization == null || !authorization.startsWith("Bearer ")) {
-            return ResponseEntity.status(401).body("Missing or invalid Authorization header");
+            return error(HttpStatus.UNAUTHORIZED);
         }
         String token = authorization.substring("Bearer ".length());
 
         try {
-            // Validate the token
-            issuerService.authorizeRequest(token, null);
+            // Validate the token; its subject identifies the calling client
+            JWTClaimsSet claims = issuerService.authorizeRequest(token, null);
 
-            Optional<CredentialRequest> requestOpt = issuerService.getRequestByIssuerPid(requestId);
+            // A request owned by another client is reported as not found so its existence is not revealed
+            Optional<CredentialRequest> requestOpt = issuerService.getRequestByIssuerPid(requestId, claims.getSubject());
             if (requestOpt.isEmpty()) {
-                return ResponseEntity.status(404).body("Request not found");
+                return error(HttpStatus.NOT_FOUND);
             }
 
             CredentialRequest r = requestOpt.get();
@@ -140,11 +148,15 @@ public class IssuerController {
 //          body.put("createdAt", r.getCreatedAt() != null ? r.getCreatedAt().toString() : null);
             return ResponseEntity.ok(body);
         } catch (SecurityException e) {
-            log.warn("Authorization failed for status request: {}", e.getMessage());
-            return ResponseEntity.status(401).body("Unauthorized: " + e.getMessage());
+            log.warn("Authorization failed for status request");
+            return error(HttpStatus.UNAUTHORIZED);
         } catch (Exception e) {
             log.error("Error retrieving request: {}", e.getMessage(), e);
-            return ResponseEntity.status(500).body("Internal error: " + e.getMessage());
+            return error(HttpStatus.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private ResponseEntity<DcpErrorResponse> error(HttpStatus status) {
+        return ResponseEntity.status(status).body(DcpErrorResponse.from(status));
     }
 }

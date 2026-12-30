@@ -1,0 +1,122 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 data-testid="dashboard-heading">Issuer Dashboard</h1>
+      <p class="page-subtitle">
+        Overview of credential issuance activity, signing keys, and supported credential profiles.
+      </p>
+    </div>
+
+    <button
+      mat-stroked-button
+      type="button"
+      [disabled]="isLoading"
+      data-testid="refresh-dashboard-btn"
+      (click)="loadDashboard()"
+    >
+      <mat-icon>refresh</mat-icon>
+      Refresh
+    </button>
+  </div>
+
+  <div *ngIf="isLoading" class="state-container" data-testid="dashboard-loading">
+    <mat-spinner diameter="40"></mat-spinner>
+  </div>
+
+  <ng-container *ngIf="!isLoading">
+    <div class="metrics-grid">
+      <a routerLink="/requests" class="metric-link">
+        <mat-card class="metric-card" data-testid="metric-pending">
+          <span class="metric-label">Pending Requests</span>
+          <span class="metric-value pending">{{ pendingCount }}</span>
+        </mat-card>
+      </a>
+
+      <a routerLink="/requests" class="metric-link">
+        <mat-card class="metric-card" data-testid="metric-issued">
+          <span class="metric-label">Issued Requests</span>
+          <span class="metric-value issued">{{ issuedCount }}</span>
+        </mat-card>
+      </a>
+
+      <a routerLink="/requests" class="metric-link">
+        <mat-card class="metric-card" data-testid="metric-rejected">
+          <span class="metric-label">Rejected Requests</span>
+          <span class="metric-value rejected">{{ rejectedCount }}</span>
+        </mat-card>
+      </a>
+
+      <a routerLink="/status-lists" class="metric-link">
+        <mat-card class="metric-card" data-testid="metric-revoked">
+          <span class="metric-label">Revoked Credentials</span>
+          <span class="metric-value">{{ revokedCount }}</span>
+        </mat-card>
+      </a>
+
+      <a routerLink="/keys" class="metric-link">
+        <mat-card class="metric-card" data-testid="metric-active-key">
+          <span class="metric-label">Active Signing Key</span>
+          <span class="metric-value mono small">{{ activeKeyAlias }}</span>
+        </mat-card>
+      </a>
+
+      <mat-card class="metric-card" data-testid="metric-health">
+        <span class="metric-label">Service Health</span>
+        <span
+          class="status-badge"
+          [ngClass]="healthStatus === 'UP' ? 'status-issued' : 'status-rejected'"
+        >
+          {{ healthStatus }}
+        </span>
+      </mat-card>
+    </div>
+
+    <mat-card class="section-card">
+      <div class="section-header">
+        <div>
+          <h2>Supported Credentials ({{ supportedCredentials.length }})</h2>
+          <p class="issuer-did mono" data-testid="dashboard-issuer-did">{{ issuerDid }}</p>
+        </div>
+        <a mat-stroked-button routerLink="/did-document" data-testid="dashboard-did-link">
+          View DID Document
+        </a>
+      </div>
+
+      <div *ngIf="supportedCredentials.length > 0" class="table-wrapper">
+        <table
+          mat-table
+          [dataSource]="supportedCredentials"
+          class="full-table"
+          data-testid="supported-credentials-table"
+        >
+          <ng-container matColumnDef="credentialType">
+            <th mat-header-cell *matHeaderCellDef>Credential Type</th>
+            <td mat-cell *matCellDef="let cred" class="strong-cell">{{ cred.credentialType }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="profile">
+            <th mat-header-cell *matHeaderCellDef>Profile</th>
+            <td mat-cell *matCellDef="let cred" class="mono">{{ cred.profile }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="id">
+            <th mat-header-cell *matHeaderCellDef>Credential Object ID</th>
+            <td mat-cell *matCellDef="let cred" class="mono">{{ cred.id }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="offerReason">
+            <th mat-header-cell *matHeaderCellDef>Offer Reason</th>
+            <td mat-cell *matCellDef="let cred">{{ cred.offerReason || '—' }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="credentialColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: credentialColumns"></tr>
+        </table>
+      </div>
+
+      <p *ngIf="supportedCredentials.length === 0" class="empty-note">
+        No supported credentials configured.
+      </p>
+    </mat-card>
+  </ng-container>
+</div>

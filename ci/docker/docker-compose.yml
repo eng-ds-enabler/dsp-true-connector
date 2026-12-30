@@ -25,7 +25,7 @@ services:
 
   ### intstance a
   connector-a:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/eng-ds-enabler/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -39,7 +39,6 @@ services:
       - network-b
     container_name: connector-a
     ports:
-      - "0.0.0.0:8888:2222" #FTP
       - "8080:8080"
     depends_on:
       - mongodb-a
@@ -57,7 +56,7 @@ services:
     volumes:
       - ./connector_a_resources:/config
       - ./tc_cert:/cert
-      - ./:/home/nobody/ftp
+      - dcp_signing_a:/home/nobody/data/dcp
       - tc_a_log:/var/log/tc
 
   mongodb-a:
@@ -73,7 +72,7 @@ services:
 
   ### instance b
   connector-b:
-    image: ghcr.io/engineering-research-and-development/dsp-true-connector:test
+    image: ghcr.io/eng-ds-enabler/dsp-true-connector:${IMAGE_TAG:-test}
     deploy:
       resources:
         limits:
@@ -87,7 +86,6 @@ services:
       - network-b
     container_name: connector-b
     ports:
-      - "0.0.0.0:8889:2222" #FTP
       - "8090:8080"
     depends_on:
       - mongodb-b
@@ -105,7 +103,7 @@ services:
     volumes:
       - ./connector_b_resources:/config
       - ./tc_cert:/cert
-      - ./:/home/nobody/ftp
+      - dcp_signing_b:/home/nobody/data/dcp
       - tc_b_log:/var/log/tc
 
   mongodb-b:
@@ -125,6 +123,8 @@ networks:
 
 volumes:
   rustfs_data: { }
+  dcp_signing_a: { }
+  dcp_signing_b: { }
   tc_a_log: { }
   mongodb-data_a: { }
   mongodb-configdb_a: { }

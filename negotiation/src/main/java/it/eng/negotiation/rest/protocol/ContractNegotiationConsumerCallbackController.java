@@ -63,7 +63,7 @@ public class ContractNegotiationConsumerCallbackController extends TenantAwarePr
      * @param contractOfferMessageJsonNode the serialized contract offer message
      * @return 201 Created with the serialized contract negotiation
      */
-    @PostMapping("/negotiations/offers")
+    @PostMapping({"/negotiations/offers", "/consumer/negotiations/offers"})
     public ResponseEntity<JsonNode> handleContractOfferMessage(@PathVariable String tenantId,
                                                                @RequestBody JsonNode contractOfferMessageJsonNode) {
         resolveTenant(tenantId);
