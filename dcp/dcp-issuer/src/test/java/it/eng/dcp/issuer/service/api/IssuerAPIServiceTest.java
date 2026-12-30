@@ -7,6 +7,8 @@ import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.IssuedCredential;
+import it.eng.dcp.issuer.repository.IssuedCredentialRepository;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -47,6 +49,7 @@ public class IssuerAPIServiceTest {
     @Mock private CredentialMetadataService metadataService;
     @Mock private StatusListService statusListService;
     @Mock private IssuerIdentity issuerIdentity;
+    @Mock private IssuedCredentialRepository issuedCredentialRepository;
 
     @BeforeEach
     void setUp() {
@@ -174,12 +177,26 @@ public class IssuerAPIServiceTest {
     }
 
     @Test
-    @DisplayName("revokeStatusEntry revokes the entry and emits CREDENTIAL_REVOKED")
-    void revokeStatusEntry_revoked_emitsAuditEvent() {
+    @DisplayName("revokeStatusEntry revokes the entry, syncs matching IssuedCredential, and emits CREDENTIAL_REVOKED")
+    void revokeStatusEntry_revoked_syncsLedgerAndEmitsAuditEvent() {
+        IssuedCredential record = IssuedCredential.Builder.newInstance()
+                .participantContextId("default")
+                .credentialDefinitionId("urn:uuid:cred-def-1")
+                .credentialType("MembershipCredential")
+                .requestId("req-1")
+                .holderDid("did:web:holder.example.com")
+                .statusListId("list-1")
+                .statusListIndex(4)
+                .build();
         when(statusListService.revoke("default", "list-1", 4)).thenReturn(true);
+        when(issuedCredentialRepository.findByParticipantContextIdAndStatusListIdAndStatusListIndex("default", "list-1", 4))
+                .thenReturn(Optional.of(record));
 
         assertTrue(issuerAPIService.revokeStatusEntry("list-1", 4));
 
+        assertTrue(record.isRevoked());
+        assertNotNull(record.getRevokedAt());
+        verify(issuedCredentialRepository).save(record);
         verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.CREDENTIAL_REVOKED), any(), eq("issuer"),
                 isNull(), isNull(), isNull(), isNull(), eq(Map.of("statusListId", "list-1", "statusListIndex", 4)));
     }

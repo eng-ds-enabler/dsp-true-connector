@@ -10,6 +10,7 @@ import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.issuer.model.StatusList;
+import it.eng.dcp.issuer.repository.IssuedCredentialRepository;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -20,6 +21,7 @@ import it.eng.dcp.issuer.service.StatusListService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -39,6 +41,7 @@ public class IssuerAPIService {
     private final CredentialMetadataService metadataService;
     private final StatusListService statusListService;
     private final IssuerIdentity issuerIdentity;
+    private final IssuedCredentialRepository issuedCredentialRepository;
 
     public IssuerAPIService(CredentialRequestRepository requestRepository,
                             CredentialIssuanceService issuanceService,
@@ -47,7 +50,8 @@ public class IssuerAPIService {
                             DcpAuditEventRepository auditEventRepository,
                             CredentialMetadataService metadataService,
                             StatusListService statusListService,
-                            IssuerIdentity issuerIdentity) {
+                            IssuerIdentity issuerIdentity,
+                            IssuedCredentialRepository issuedCredentialRepository) {
         this.requestRepository = requestRepository;
         this.issuanceService = issuanceService;
         this.deliveryService = deliveryService;
@@ -56,6 +60,7 @@ public class IssuerAPIService {
         this.metadataService = metadataService;
         this.statusListService = statusListService;
         this.issuerIdentity = issuerIdentity;
+        this.issuedCredentialRepository = issuedCredentialRepository;
     }
 
     /**
@@ -256,6 +261,13 @@ public class IssuerAPIService {
         String participantContextId = issuerIdentity.participant().id();
         boolean revoked = statusListService.revoke(participantContextId, statusListId, index);
         if (revoked) {
+            issuedCredentialRepository
+                    .findByParticipantContextIdAndStatusListIdAndStatusListIndex(
+                            participantContextId, statusListId, index)
+                    .ifPresent(record -> {
+                        record.markRevoked(Instant.now());
+                        issuedCredentialRepository.save(record);
+                    });
             auditPublisher.publishEvent(
                     participantContextId,
                     DcpAuditEventType.CREDENTIAL_REVOKED,

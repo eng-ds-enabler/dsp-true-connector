@@ -14,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.OptimisticLockingFailureException;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -235,6 +236,88 @@ class StatusListServiceTest {
 
         assertThrows(NoSuchElementException.class,
                 () -> statusListService.revoke("other-participant", "list-1", 0));
+        verify(statusListRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("revokeAll sets multiple bits, re-signs once, saves once, and returns newly revoked count")
+    void revokeAll_setsAllBitsAndResignsOnce() {
+        StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 5);
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1"))
+                .thenReturn(Optional.of(existing));
+        when(credentialGenerator.generate(existing)).thenReturn("batch-resigned-jwt");
+
+        int revokedCount = statusListService.revokeAll(PARTICIPANT_ID, "list-1", List.of(0, 2, 3));
+
+        assertEquals(3, revokedCount);
+        StatusList saved = captureSaved();
+        assertTrue(saved.isSet(0));
+        assertFalse(saved.isSet(1));
+        assertTrue(saved.isSet(2));
+        assertTrue(saved.isSet(3));
+        assertFalse(saved.isSet(4));
+        assertEquals("batch-resigned-jwt", saved.getSignedCredential());
+        verify(credentialGenerator, times(1)).generate(existing);
+        verify(statusListRepository, times(1)).save(existing);
+    }
+
+    @Test
+    @DisplayName("revokeAll skips already-revoked bits and returns only newly revoked count")
+    void revokeAll_skipsAlreadyRevokedBits() {
+        StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 5);
+        existing.setBit(2);
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1"))
+                .thenReturn(Optional.of(existing));
+        when(credentialGenerator.generate(existing)).thenReturn("partial-resigned-jwt");
+
+        int revokedCount = statusListService.revokeAll(PARTICIPANT_ID, "list-1", List.of(0, 2, 3));
+
+        assertEquals(2, revokedCount);
+        assertTrue(existing.isSet(0));
+        assertTrue(existing.isSet(2));
+        assertTrue(existing.isSet(3));
+        verify(credentialGenerator, times(1)).generate(existing);
+        verify(statusListRepository, times(1)).save(existing);
+    }
+
+    @Test
+    @DisplayName("revokeAll returns 0 without re-signing or saving when all bits are already revoked")
+    void revokeAll_allAlreadyRevoked_noResignOrSave() {
+        StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 5);
+        existing.setBit(0);
+        existing.setBit(2);
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1"))
+                .thenReturn(Optional.of(existing));
+
+        int revokedCount = statusListService.revokeAll(PARTICIPANT_ID, "list-1", List.of(0, 2));
+
+        assertEquals(0, revokedCount);
+        verifyNoInteractions(credentialGenerator);
+        verify(statusListRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("revokeAll throws NoSuchElementException when list is missing")
+    void revokeAll_unknownList_throws() {
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "missing"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(NoSuchElementException.class,
+                () -> statusListService.revokeAll(PARTICIPANT_ID, "missing", List.of(0)));
+        verify(statusListRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("revokeAll throws IllegalArgumentException without mutating when any index is unallocated")
+    void revokeAll_unallocatedIndex_throwsWithoutMutating() {
+        StatusList existing = list(ProfileId.VC20_BSSL_JWT, 16, 3);
+        when(statusListRepository.findByParticipantContextIdAndId(PARTICIPANT_ID, "list-1"))
+                .thenReturn(Optional.of(existing));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> statusListService.revokeAll(PARTICIPANT_ID, "list-1", List.of(0, 3)));
+        assertFalse(existing.isSet(0));
+        verifyNoInteractions(credentialGenerator);
         verify(statusListRepository, never()).save(any());
     }
 
