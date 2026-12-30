@@ -1,23 +1,27 @@
 package it.eng.dcp.issuer.service;
 
-import it.eng.dcp.common.model.*;
-import it.eng.dcp.issuer.config.CredentialMetadataConfig;
-import it.eng.dcp.issuer.config.CredentialMetadataConfigLoader;
+import it.eng.dcp.common.model.CredentialMessage;
+import it.eng.dcp.common.model.CredentialRequest;
+import it.eng.dcp.common.model.ProfileId;
 import it.eng.dcp.issuer.config.IssuerProperties;
-import it.eng.dcp.issuer.service.credential.CredentialGeneratorFactory;
-import it.eng.dcp.issuer.service.credential.ProfileExtractor;
+import it.eng.dcp.issuer.model.CredentialDefinition;
+import it.eng.dcp.issuer.model.CredentialDefinitionStatus;
+import it.eng.dcp.issuer.model.IssuedCredential;
+import it.eng.dcp.issuer.repository.CredentialDefinitionRepository;
+import it.eng.dcp.issuer.service.credential.DefinitionDrivenCredentialGenerator;
 import it.eng.dcp.issuer.service.jwt.VcJwtGeneratorFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Service responsible for generating/issuing verifiable credentials based on credential requests.
+ * Service responsible for generating and issuing Verifiable Credentials from active MongoDB
+ * {@link CredentialDefinition}s.
  */
 @Service
 @Slf4j
@@ -25,51 +29,72 @@ public class CredentialIssuanceService {
 
     private final IssuerProperties issuerProperties;
     private final IssuerIdentity issuerIdentity;
-    private final CredentialGeneratorFactory credentialGeneratorFactory;
     private final StatusListService statusListService;
-    private final ProfileExtractor profileExtractor = new ProfileExtractor();
-    private final CredentialMetadataConfigLoader credentialMetadataConfigLoader;
+    private final CredentialDefinitionRepository credentialDefinitionRepository;
+    private final DefinitionDrivenCredentialGenerator credentialGenerator;
 
+    /**
+     * Creates the credential issuance service.
+     *
+     * @param issuerProperties issuer configuration properties
+     * @param issuerIdentity issuer participant identity and signing key access
+     * @param statusListService status list allocation service
+     * @param credentialDefinitionRepository MongoDB repository of credential definitions
+     */
     @Autowired
-    public CredentialIssuanceService(IssuerProperties issuerProperties, IssuerIdentity issuerIdentity,
+    public CredentialIssuanceService(IssuerProperties issuerProperties,
+                                     IssuerIdentity issuerIdentity,
                                      StatusListService statusListService,
-                                     CredentialMetadataConfigLoader credentialMetadataConfigLoader) {
+                                     CredentialDefinitionRepository credentialDefinitionRepository) {
         this.issuerProperties = issuerProperties;
         this.issuerIdentity = issuerIdentity;
         this.statusListService = statusListService;
-        this.credentialMetadataConfigLoader = credentialMetadataConfigLoader;
-
-        // Create JWT generator factory
-        VcJwtGeneratorFactory jwtGeneratorFactory = new VcJwtGeneratorFactory(issuerIdentity);
-
-        // Create credential generator factory
-        this.credentialGeneratorFactory = new CredentialGeneratorFactory(
-                jwtGeneratorFactory,
-                issuerProperties.getConnectorDid()
-        );
+        this.credentialDefinitionRepository = credentialDefinitionRepository;
+        this.credentialGenerator = new DefinitionDrivenCredentialGenerator(
+                new VcJwtGeneratorFactory(issuerIdentity));
     }
 
     /**
-     * Generate credentials for an approved credential request (backward compatible).
+     * Generates credentials for an approved credential request with default claims.
      *
-     * @param request The credential request
-     * @return List of credential containers ready for delivery
+     * @param request the credential request
+     * @return list of credential containers ready for delivery
      */
     public List<CredentialMessage.CredentialContainer> generateCredentials(CredentialRequest request) {
-        return generateCredentials(request, null, null);
+        return generateCredentialBatch(request, null, null).containers();
     }
 
     /**
-     * Generate credentials with custom claims and constraints.
+     * Generates credentials with custom claims and constraints.
      *
-     * @param request The credential request containing requested credential IDs
-     * @param customClaims Optional custom claims to include
-     * @param constraintsData Optional constraints to verify before issuance
-     * @return List of credential containers ready for delivery, one for each requested credential
-     * @throws CredentialIssuanceException if any requested credential could not be issued; nothing is returned
-     *         for such a request, so it can be rejected as a whole
+     * @param request the credential request containing requested credential definition IDs
+     * @param customClaims optional operator-supplied claims at approval time
+     * @param constraintsData optional constraints metadata
+     * @return list of credential containers ready for delivery
      */
     public List<CredentialMessage.CredentialContainer> generateCredentials(
+            CredentialRequest request,
+            Map<String, Object> customClaims,
+            List<Map<String, Object>> constraintsData) {
+        return generateCredentialBatch(request, customClaims, constraintsData).containers();
+    }
+
+    /**
+     * Generates signed Verifiable Credentials and their corresponding {@link IssuedCredential} ledger records.
+     *
+     * <p>All requested credential definition IDs and custom claims are validated before any status list entries
+     * are allocated, so invalid operator inputs fail fast with {@link IllegalArgumentException} without leaving
+     * orphaned status list indices.
+     *
+     * @param request the credential request containing requested credential definition IDs
+     * @param customClaims optional operator-supplied claims at approval time
+     * @param constraintsData optional constraints metadata
+     * @return the generated credential containers and corresponding ledger records
+     * @throws IllegalArgumentException if the request is invalid, references an unknown/inactive definition, or
+     *         supplies custom claims violating a definition's {@link it.eng.dcp.issuer.model.ClaimRule}s
+     * @throws CredentialIssuanceException if signing or status allocation fails for any credential in the batch
+     */
+    public GeneratedCredentialBatch generateCredentialBatch(
             CredentialRequest request,
             Map<String, Object> customClaims,
             List<Map<String, Object>> constraintsData) {
@@ -78,153 +103,113 @@ public class CredentialIssuanceService {
             throw new IllegalArgumentException("Credential request must contain at least one credential ID");
         }
 
-        // Convert constraints data to ConstraintRule objects
-        List<ConstraintRule> constraints = new ArrayList<>();
-        if (constraintsData != null) {
-            for (Map<String, Object> constraintData : constraintsData) {
-                try {
-                    ConstraintRule constraint = parseConstraint(constraintData);
-                    constraints.add(constraint);
-                } catch (Exception e) {
-                    log.warn("Failed to parse constraint: {}", e.getMessage());
-                }
-            }
-        }
+        String participantContextId = resolveParticipantContextId(request);
 
-        // Resolve every requested ID to its credentialsSupported entry (DCP §6.4.1) before generating anything
-        CredentialMetadataConfig metadataConfig = credentialMetadataConfigLoader.credentialMetadataConfig();
-        List<CredentialMetadataConfig.CredentialConfig> requestedConfigs = new ArrayList<>();
+        // 1. Resolve every requested definition and validate all claims before allocating status list indices.
+        List<PlannedIssuance> planned = new ArrayList<>(request.getCredentialIds().size());
         for (String credentialId : request.getCredentialIds()) {
-            CredentialMetadataConfig.CredentialConfig config = metadataConfig.findById(credentialId)
+            CredentialDefinition definition = credentialDefinitionRepository
+                    .findByParticipantContextIdAndId(participantContextId, credentialId)
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Credential '" + credentialId + "' is not supported by this issuer"));
-            if (config.getCredentialType() == null || config.getCredentialType().isBlank()) {
-                throw new IllegalStateException("Supported credential '" + credentialId + "' has no credentialType");
+            if (definition.getStatus() != CredentialDefinitionStatus.ACTIVE) {
+                throw new IllegalArgumentException(
+                        "Credential '" + credentialId + "' is not active (status: " + definition.getStatus() + ")");
             }
-            requestedConfigs.add(config);
+            Map<String, Object> effectiveClaims =
+                    credentialGenerator.resolveAndValidateClaims(definition, customClaims);
+            planned.add(new PlannedIssuance(definition, effectiveClaims));
         }
 
-        List<CredentialMessage.CredentialContainer> credentials = new ArrayList<>();
-        List<String> failedIds = new ArrayList<>();
-        log.info("Generating {} credentials for request {} (holder: {}) with {} custom claims and {} constraints",
-                requestedConfigs.size(), request.getIssuerPid(), request.getHolderPid(),
-                customClaims != null ? customClaims.size() : 0,
-                constraints.size());
-        for (CredentialMetadataConfig.CredentialConfig config : requestedConfigs) {
-            try {
-                // The profile is carried per credential, keyed by its own type, so requested IDs that share
-                // a credential type cannot overwrite each other's profile
-                Map<String, Object> claimsWithMetadata = customClaims != null ? new HashMap<>(customClaims) : new HashMap<>();
-                Map<String, Map<String, Object>> credentialMetadata = new HashMap<>();
-                if (config.getProfile() != null) {
-                    credentialMetadata.put(config.getCredentialType(), Map.of("profile", config.getProfile()));
-                }
-                claimsWithMetadata.put("__credentialMetadata", credentialMetadata);
+        log.info("Generating {} credential(s) for request {} (holder: {})",
+                planned.size(), request.getIssuerPid(), request.getHolderPid());
 
-                CredentialGenerationContext context = CredentialGenerationContext.withConstraints(
-                    request,
-                    claimsWithMetadata,
-                    constraints
-                );
-                CredentialMessage.CredentialContainer generated =
-                        generateCredentialForType(config.getCredentialType(), context);
-                credentials.add(withFormatOfProfile(generated, config.getProfile()));
+        List<CredentialMessage.CredentialContainer> containers = new ArrayList<>(planned.size());
+        List<IssuedCredential> issuedRecords = new ArrayList<>(planned.size());
+        List<String> failedIds = new ArrayList<>();
+
+        for (PlannedIssuance item : planned) {
+            CredentialDefinition definition = item.definition();
+            try {
+                ProfileId profile = ProfileId.fromString(definition.getProfile());
+                if (profile == null) {
+                    throw new IllegalStateException("Unsupported credential profile: " + definition.getProfile());
+                }
+
+                StatusListService.StatusListEntry statusEntry = statusListService.allocateStatusEntry(
+                        participantContextId,
+                        issuerProperties.getConnectorDid(),
+                        StatusListService.REVOCATION_PURPOSE,
+                        profile);
+
+                CredentialMessage.CredentialContainer container = credentialGenerator.generateCredential(
+                        definition,
+                        request.getHolderDid(),
+                        item.effectiveClaims(),
+                        statusEntry.statusListCredential(),
+                        statusEntry.index());
+                containers.add(container);
+
+                IssuedCredential ledgerEntry = IssuedCredential.Builder.newInstance()
+                        .participantContextId(participantContextId)
+                        .credentialDefinitionId(definition.getId())
+                        .credentialType(definition.getCredentialType())
+                        .requestId(request.getIssuerPid())
+                        .holderDid(request.getHolderDid())
+                        .profile(definition.getProfile())
+                        .statusListId(extractStatusListId(statusEntry.statusListCredential()))
+                        .statusListIndex(statusEntry.index())
+                        .issuedClaims(item.effectiveClaims())
+                        .issuedAt(Instant.now())
+                        .build();
+                issuedRecords.add(ledgerEntry);
+
                 log.debug("Generated credential '{}' of type '{}' for holder {}",
-                        config.getId(), config.getCredentialType(), request.getHolderPid());
+                        definition.getId(), definition.getCredentialType(), request.getHolderPid());
             } catch (Exception e) {
                 log.error("Failed to generate credential '{}' for request {}: {}",
-                        config.getId(), request.getIssuerPid(), e.getMessage(), e);
-                failedIds.add(config.getId());
+                        definition.getId(), request.getIssuerPid(), e.getMessage(), e);
+                failedIds.add(definition.getId());
             }
         }
 
         if (!failedIds.isEmpty()) {
-            // A request is all or nothing (DCP 1.0.1 §6.5.1): drop the credentials that were generated
             throw new CredentialIssuanceException(
                     "Failed to issue credential(s) " + failedIds + " for request " + request.getIssuerPid(),
                     failedIds);
         }
 
-        return credentials;
+        return new GeneratedCredentialBatch(List.copyOf(containers), List.copyOf(issuedRecords));
+    }
+
+    private String resolveParticipantContextId(CredentialRequest request) {
+        if (request.getParticipantContextId() != null && !request.getParticipantContextId().isBlank()) {
+            return request.getParticipantContextId();
+        }
+        return issuerIdentity.participantContextId();
+    }
+
+    private static String extractStatusListId(String statusListCredentialUrl) {
+        if (statusListCredentialUrl == null || statusListCredentialUrl.isBlank()) {
+            return null;
+        }
+        int lastSlash = statusListCredentialUrl.lastIndexOf('/');
+        return lastSlash >= 0 && lastSlash < statusListCredentialUrl.length() - 1
+                ? statusListCredentialUrl.substring(lastSlash + 1)
+                : statusListCredentialUrl;
+    }
+
+    private record PlannedIssuance(CredentialDefinition definition, Map<String, Object> effectiveClaims) {
     }
 
     /**
-     * Sets the container format from the profile of the credential's own credentialsSupported entry (for
-     * example {@code vc11-sl2021/jwt} gives {@code jwt}), so credentials sharing a type keep their own format.
+     * Result of generating credentials for a request, pairing delivery containers with ledger entries.
      *
-     * @param container the generated credential container
-     * @param profile the configured profile, or null to keep the generator's format
-     * @return the container with the profile's format
+     * @param containers signed credential containers to deliver to the holder
+     * @param issuedCredentials ledger records to persist upon successful delivery
      */
-    private static CredentialMessage.CredentialContainer withFormatOfProfile(
-            CredentialMessage.CredentialContainer container, String profile) {
-        if (profile == null) {
-            return container;
-        }
-        int slash = profile.lastIndexOf('/');
-        if (slash <= 0 || slash == profile.length() - 1) {
-            return container;
-        }
-        return CredentialMessage.CredentialContainer.Builder.newInstance()
-                .credentialType(container.getCredentialType())
-                .payload(container.getPayload())
-                .format(profile.substring(slash + 1))
-                .build();
-    }
-
-    /**
-     * Parse a constraint from map data.
-     *
-     * @param data The constraint data map
-     * @return A ConstraintRule object
-     */
-    private ConstraintRule parseConstraint(Map<String, Object> data) {
-        String claimName = (String) data.get("claimName");
-        String operatorStr = (String) data.get("operator");
-        Object value = data.get("value");
-
-        if (claimName == null || operatorStr == null) {
-            throw new IllegalArgumentException("Constraint must have claimName and operator");
-        }
-
-        ConstraintRule.Operator operator;
-        try {
-            operator = ConstraintRule.Operator.valueOf(operatorStr);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Invalid operator: " + operatorStr);
-        }
-
-        return ConstraintRule.Builder.newInstance()
-            .claimName(claimName)
-            .operator(operator)
-            .value(value)
-            .build();
-    }
-
-    /**
-     * Generate a single credential of the given type.
-     *
-     * @param credentialType The credential type of the resolved credentialsSupported entry
-     * @param context The generation context with request, claims, and constraints
-     * @return A credential container with the generated credential
-     */
-    private CredentialMessage.CredentialContainer generateCredentialForType(
-            String credentialType,
-            CredentialGenerationContext context) {
-        // Use ProfileExtractor to get the profile
-        var profile = profileExtractor.extractProfile(credentialType, context);
-//        var profile = context.getProfileId();
-        if (profile == ProfileId.VC11_SL2021_JWT || profile == ProfileId.VC20_BSSL_JWT) {
-            StatusListService.StatusListEntry entry = statusListService.allocateStatusEntry(
-                    issuerIdentity.participant().id(), issuerProperties.getConnectorDid(),
-                    StatusListService.REVOCATION_PURPOSE, profile);
-            return credentialGeneratorFactory
-                    .createGeneratorWithStatus(credentialType)
-                    .generateCredential(context, entry.statusListCredential(), entry.index());
-        }
-        // Always use fallback generator if profile is null or not a status list type
-        return credentialGeneratorFactory
-                .createGenerator(credentialType)
-                .generateCredential(context);
+    public record GeneratedCredentialBatch(
+            List<CredentialMessage.CredentialContainer> containers,
+            List<IssuedCredential> issuedCredentials) {
     }
 }

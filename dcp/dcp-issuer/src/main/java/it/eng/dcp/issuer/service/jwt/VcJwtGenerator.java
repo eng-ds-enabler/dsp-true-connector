@@ -17,7 +17,7 @@ public interface VcJwtGenerator {
      * @param claims Additional claims to include in the credential subject
      * @return A properly signed JWT VC string
      */
-    String generateJwt(String holderDid, String credentialType, Map<String, String> claims);
+    String generateJwt(String holderDid, String credentialType, Map<String, ?> claims);
 
     /**
      * Generate a signed JWT for a Verifiable Credential, with status list info.
@@ -30,7 +30,7 @@ public interface VcJwtGenerator {
      * @return A properly signed JWT VC string
      */
     default String generateJwt(String holderDid, String credentialType,
-                               Map<String, String> claims, String statusListId, Integer statusListIndex) {
+                               Map<String, ?> claims, String statusListId, Integer statusListIndex) {
         return generateJwt(holderDid, credentialType, claims);
     }
 }

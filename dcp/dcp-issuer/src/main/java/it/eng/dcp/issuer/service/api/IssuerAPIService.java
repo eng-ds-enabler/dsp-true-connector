@@ -9,6 +9,7 @@ import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.IssuedCredential;
 import it.eng.dcp.issuer.model.StatusList;
 import it.eng.dcp.issuer.repository.IssuedCredentialRepository;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
@@ -158,6 +159,7 @@ public class IssuerAPIService {
                 .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         List<CredentialMessage.CredentialContainer> credentials;
+        List<IssuedCredential> issuedRecords = List.of();
 
         if (providedCredentials != null && !providedCredentials.isEmpty()) {
             // Manual credential provision
@@ -176,14 +178,16 @@ public class IssuerAPIService {
                 log.info("Applying {} constraints to credential generation", constraintsData.size());
             }
 
-            // The issuance service resolves each requested ID to its credentialsSupported entry and sets
-            // that entry's type, profile and format on the generated credential
+            // The issuance service resolves each requested ID to its active CredentialDefinition and sets
+            // that definition's type, profile, validated claims, and format on the generated credential
             try {
-                credentials = issuanceService.generateCredentials(
+                CredentialIssuanceService.GeneratedCredentialBatch batch = issuanceService.generateCredentialBatch(
                         credentialRequest,
                         customClaims,
                         constraintsData
                 );
+                credentials = batch.containers();
+                issuedRecords = batch.issuedCredentials();
             } catch (CredentialIssuanceException e) {
                 // At least one credential could not be issued: deliver none and tell the holder (DCP 1.0.1 §6.5.1)
                 boolean rejected = deliveryService.rejectCredentialRequest(requestId, e.getMessage());
@@ -201,6 +205,10 @@ public class IssuerAPIService {
 
         if (!success) {
             throw new IllegalStateException("Failed to deliver credentials to holder");
+        }
+
+        if (!issuedRecords.isEmpty()) {
+            issuedCredentialRepository.saveAll(issuedRecords);
         }
 
         List<String> credentialTypes = credentials.stream()

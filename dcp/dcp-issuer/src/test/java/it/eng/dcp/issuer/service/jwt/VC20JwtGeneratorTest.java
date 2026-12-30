@@ -251,6 +251,18 @@ class VC20JwtGeneratorTest {
         assertNull(signedJWT.getJWTClaimsSet().getClaim("credentialStatus"), "VC 2.0 should NOT have credentialStatus when status list info is not provided");
     }
 
+    @Test
+    void generateJwt_supportsObjectClaimsAndPreservesHolderDid() throws Exception {
+        Map<String, Object> claims = Map.of("id", "did:web:spoofed", "active", true, "level", 3);
+        String jwt = generator.generateJwt(HOLDER_DID, "MembershipCredential", claims);
+        SignedJWT signedJWT = SignedJWT.parse(jwt);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> subject = (Map<String, Object>) signedJWT.getJWTClaimsSet().getClaim("credentialSubject");
+        assertEquals(HOLDER_DID, subject.get("id"));
+        assertEquals(true, subject.get("active"));
+        assertEquals(3L, subject.get("level"));
+    }
+
     private Map<String, String> createTestClaims() {
         Map<String, String> claims = new HashMap<>();
         claims.put("membershipType", "Premium");

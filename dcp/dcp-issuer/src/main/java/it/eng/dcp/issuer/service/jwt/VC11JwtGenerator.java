@@ -45,13 +45,13 @@ public class VC11JwtGenerator implements VcJwtGenerator {
     }
 
     @Override
-    public String generateJwt(String holderDid, String credentialType, Map<String, String> claims) {
+    public String generateJwt(String holderDid, String credentialType, Map<String, ?> claims) {
         return generateJwt(holderDid, credentialType, claims, null, null);
     }
 
     @Override
     public String generateJwt(String holderDid, String credentialType,
-                              Map<String, String> claims, String statusListId, Integer statusListIndex) {
+                              Map<String, ?> claims, String statusListId, Integer statusListIndex) {
         try {
             String issuerDid = issuerIdentity.did();
             ECKey signingKey = issuerIdentity.signingKey();
@@ -71,7 +71,7 @@ public class VC11JwtGenerator implements VcJwtGenerator {
             vc.put("issuanceDate", now.toString());
             vc.put("expirationDate", expiration.toString());
 
-            Map<String, Object> credentialSubject = new HashMap<>(claims);
+            Map<String, Object> credentialSubject = claims == null ? new HashMap<>() : new HashMap<>(claims);
             credentialSubject.put("id", holderDid);
             vc.put("credentialSubject", credentialSubject);
 

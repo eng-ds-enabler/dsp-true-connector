@@ -66,13 +66,23 @@ public class IssuerAPIServiceTest {
         when(req.getCredentialIds()).thenReturn(List.of("cred1"));
         CredentialMessage.CredentialContainer container = mock(CredentialMessage.CredentialContainer.class);
         when(container.getCredentialType()).thenReturn("MembershipCredential");
-        when(issuanceService.generateCredentials(eq(req), any(), any())).thenReturn(List.of(container));
+        IssuedCredential issuedRecord = IssuedCredential.Builder.newInstance()
+                .participantContextId("default")
+                .credentialDefinitionId("cred1")
+                .credentialType("MembershipCredential")
+                .requestId(requestId)
+                .holderDid("did:web:holder.example.com")
+                .build();
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
+                .thenReturn(new CredentialIssuanceService.GeneratedCredentialBatch(
+                        List.of(container), List.of(issuedRecord)));
         when(deliveryService.deliverCredentials(eq(requestId), any())).thenReturn(true);
 
         IssuerService.ApprovalResult result = issuerAPIService.approveAndDeliverCredentials(requestId, Map.of(), List.of(), null);
 
         assertTrue(result.isSuccess());
         assertTrue(result.getCredentialsCount() > 0);
+        verify(issuedCredentialRepository).saveAll(List.of(issuedRecord));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
@@ -105,10 +115,13 @@ public class IssuerAPIServiceTest {
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
         when(req.getCredentialIds()).thenReturn(List.of("cred1"));
-        when(issuanceService.generateCredentials(eq(req), any(), any())).thenReturn(List.of(mock(CredentialMessage.CredentialContainer.class)));
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
+                .thenReturn(new CredentialIssuanceService.GeneratedCredentialBatch(
+                        List.of(mock(CredentialMessage.CredentialContainer.class)), List.of()));
         when(deliveryService.deliverCredentials(eq(requestId), any())).thenReturn(false);
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> issuerAPIService.approveAndDeliverCredentials(requestId, Map.of(), List.of(), null));
         assertTrue(ex.getMessage().contains("Failed to deliver credentials"));
+        verify(issuedCredentialRepository, never()).saveAll(any());
     }
 
     @Test
@@ -117,7 +130,7 @@ public class IssuerAPIServiceTest {
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
         when(req.getCredentialIds()).thenReturn(List.of("cred1", "cred2"));
-        when(issuanceService.generateCredentials(eq(req), any(), any()))
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
                 .thenThrow(new CredentialIssuanceException("Failed to issue credential(s) [cred2]", List.of("cred2")));
         when(deliveryService.rejectCredentialRequest(eq(requestId), contains("cred2"))).thenReturn(true);
 
@@ -126,6 +139,7 @@ public class IssuerAPIServiceTest {
 
         assertTrue(ex.getMessage().contains("request rejected"));
         verify(deliveryService, never()).deliverCredentials(any(), any());
+        verify(issuedCredentialRepository, never()).saveAll(any());
         verify(auditPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -134,7 +148,7 @@ public class IssuerAPIServiceTest {
         String requestId = "id1";
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
-        when(issuanceService.generateCredentials(eq(req), any(), any()))
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
                 .thenThrow(new CredentialIssuanceException("Failed to issue credential(s) [cred2]", List.of("cred2")));
         when(deliveryService.rejectCredentialRequest(eq(requestId), any())).thenReturn(false);
 
