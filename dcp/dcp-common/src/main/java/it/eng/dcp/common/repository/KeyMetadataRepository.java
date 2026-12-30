@@ -13,5 +13,13 @@ public interface KeyMetadataRepository extends MongoRepository<KeyMetadata, Stri
     Optional<KeyMetadata> findByParticipantContextIdAndAlias(String participantContextId, String alias);
 
     List<KeyMetadata> findByParticipantContextIdAndArchivedTrue(String participantContextId);
+
+    /**
+     * Finds all key metadata records for a participant context ordered newest first.
+     *
+     * @param participantContextId the owning participant context identifier
+     * @return key metadata ordered by creation time descending
+     */
+    List<KeyMetadata> findByParticipantContextIdOrderByCreatedAtDesc(String participantContextId);
 }
 

@@ -5,10 +5,12 @@ import it.eng.dcp.common.model.CredentialMessage;
 import it.eng.dcp.common.model.CredentialRequest;
 import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
+import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
+import it.eng.dcp.issuer.service.CredentialMetadataService;
 import it.eng.dcp.issuer.service.IssuerService;
 import it.eng.dcp.issuer.service.IssuerIdentity;
 import it.eng.dcp.issuer.service.StatusListService;
@@ -41,6 +43,8 @@ public class IssuerAPIServiceTest {
     @Mock private CredentialDeliveryService deliveryService;
     @Mock private CredentialIssuanceService issuanceService;
     @Mock private DcpAuditEventPublisher auditPublisher;
+    @Mock private DcpAuditEventRepository auditEventRepository;
+    @Mock private CredentialMetadataService metadataService;
     @Mock private StatusListService statusListService;
     @Mock private IssuerIdentity issuerIdentity;
 

@@ -42,6 +42,7 @@ Want to get started quickly? We have a comprehensive guide to get you up and run
 
 ### Getting Started
 - 📖 [Quick Start Guide](QUICKSTART.md) - Get up and running in minutes
+- 🖥️ [UI Development & Serving Guide](UI.md) - Angular UI serving, Docker build, IDE setup, and Playwright tests
 - 🔧 [Configuration Guide](CONFIGURATION.md) - All configuration options
 - 🚀 [Deployment Guide](DEPLOYMENT.md) - Production deployment strategies
 

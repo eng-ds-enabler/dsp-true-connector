@@ -50,6 +50,12 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- OpenAPI / Swagger UI (property-gated, disabled by default) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
+
         <!-- Nimbus JOSE + JWT -->
         <dependency>
             <groupId>com.nimbusds</groupId>

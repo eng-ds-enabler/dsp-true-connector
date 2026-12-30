@@ -250,6 +250,28 @@ public class IssuerSecurityIT extends BaseIssuerIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    @DisplayName("GET /api/issuer/auth/me returns the authenticated administrator profile")
+    void authMe_validAdmin_returnsProfile() throws Exception {
+        mockMvc.perform(get("/api/issuer/auth/me")
+                        .with(httpBasic(ADMIN_USERNAME, ADMIN_PASSWORD))
+                        .header("X-Requested-With", "XMLHttpRequest"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value(ADMIN_USERNAME))
+                .andExpect(jsonPath("$.authorities[0]").value("DCP_ISSUER_ADMIN"));
+    }
+
+    @Test
+    @DisplayName("GET /api/issuer/auth/me suppresses WWW-Authenticate for XMLHttpRequest callers")
+    void authMe_xhrWrongCredentials_returns401WithoutBasicChallenge() throws Exception {
+        mockMvc.perform(get("/api/issuer/auth/me")
+                        .with(httpBasic(ADMIN_USERNAME, "wrong-password"))
+                        .header("X-Requested-With", "XMLHttpRequest")
+                        .with(remoteAddress("198.51.100.40")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(HttpHeaders.WWW_AUTHENTICATE));
+    }
+
     private static RequestPostProcessor remoteAddress(String address) {
         return request -> {
             request.setRemoteAddr(address);

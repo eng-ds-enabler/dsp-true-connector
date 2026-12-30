@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -67,6 +68,30 @@ public class StatusListService {
         this.statusListRepository = statusListRepository;
         this.issuerProperties = issuerProperties;
         this.credentialGenerator = credentialGenerator;
+    }
+
+    /**
+     * Lists all status lists owned by a participant context ordered newest first.
+     *
+     * @param participantContextId the owning participant context identifier
+     * @return status lists ordered by creation time descending
+     */
+    public List<StatusList> listStatusLists(String participantContextId) {
+        return statusListRepository.findByParticipantContextIdOrderByCreatedAtDesc(participantContextId);
+    }
+
+    /**
+     * Finds a single status list owned by a participant context.
+     *
+     * @param participantContextId the owning participant context identifier
+     * @param listId the status list ID
+     * @return the matching status list if present
+     */
+    public Optional<StatusList> getStatusList(String participantContextId, String listId) {
+        if (listId == null || listId.isBlank()) {
+            return Optional.empty();
+        }
+        return statusListRepository.findByParticipantContextIdAndId(participantContextId, listId);
     }
 
     /**

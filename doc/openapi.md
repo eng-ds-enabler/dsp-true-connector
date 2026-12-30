@@ -77,3 +77,17 @@ When changing a controller or payload, update the corresponding YAML and fixture
 `serializePlain` for management examples and `serializeProtocol` for DSP examples. Follow the
 [OpenAPI documentation instructions](../.github/instructions/openapi-docs.instructions.md) and
 run the OpenAPI drift and example tests.
+
+## DCP Issuer OpenAPI
+
+The standalone `dcp/dcp-issuer` module follows the same property-gated Springdoc + YAML pattern
+(`springdoc.api-docs.enabled=false` and `springdoc.swagger-ui.enabled=false` by default; enabled in
+`dcp/dcp-issuer/docker-compose.yml` for local development).
+
+| Group | OpenAPI JSON document | Auth scheme | Scope |
+|---|---|---|---|
+| `issuer-admin-api` | `/v3/api-docs/issuer-admin-api` | `basicAuth` (`DCP_ISSUER_ADMIN`) | `/api/issuer/**` administration endpoints |
+| `dcp-protocol` | `/v3/api-docs/dcp-protocol` | `bearerAuth` (Self-Issued ID Token) / public | `/issuer/**` protocol endpoints, status lists, and `/.well-known/did.json` |
+
+Descriptions live in `dcp/dcp-issuer/src/main/resources/openapi/dcp-issuer-docs.yaml` and are
+verified by `IssuerOpenApiDocsDriftIT`.

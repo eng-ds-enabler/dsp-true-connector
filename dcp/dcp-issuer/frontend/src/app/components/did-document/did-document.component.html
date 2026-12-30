@@ -1,0 +1,117 @@
+<div class="page-container">
+  <div class="page-header">
+    <div>
+      <h1 data-testid="did-heading">Issuer DID Document</h1>
+      <p class="page-subtitle">Public W3C did:web identity published at <code>/.well-known/did.json</code>.</p>
+    </div>
+
+    <div class="header-actions">
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="!formattedJson"
+        data-testid="copy-did-json-btn"
+        (click)="copyJson()"
+      >
+        <mat-icon>content_copy</mat-icon>
+        Copy JSON
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="isLoading"
+        data-testid="refresh-did-btn"
+        (click)="loadDidDocument()"
+      >
+        <mat-icon>refresh</mat-icon>
+        Refresh
+      </button>
+    </div>
+  </div>
+
+  <div *ngIf="isLoading" class="state-container" data-testid="did-loading">
+    <mat-spinner diameter="40"></mat-spinner>
+  </div>
+
+  <div *ngIf="!isLoading && errorMessage" class="error-banner" role="alert" data-testid="did-error">
+    <span>{{ errorMessage }}</span>
+    <button mat-button type="button" (click)="loadDidDocument()">Retry</button>
+  </div>
+
+  <ng-container *ngIf="!isLoading && !errorMessage && didDocument">
+    <mat-card class="section-card">
+      <h2>Identity</h2>
+      <div class="identity-row">
+        <span class="label">Issuer DID</span>
+        <span class="mono value" data-testid="did-id">{{ didDocument.id }}</span>
+      </div>
+    </mat-card>
+
+    <mat-card class="section-card">
+      <h2>Verification Methods ({{ didDocument.verificationMethod?.length || 0 }})</h2>
+      <div *ngIf="(didDocument.verificationMethod?.length || 0) > 0" class="table-wrapper">
+        <table
+          mat-table
+          [dataSource]="didDocument.verificationMethod || []"
+          class="full-table"
+          data-testid="did-verification-methods"
+        >
+          <ng-container matColumnDef="id">
+            <th mat-header-cell *matHeaderCellDef>Key ID</th>
+            <td mat-cell *matCellDef="let vm" class="mono">{{ vm.id }}</td>
+          </ng-container>
+          <ng-container matColumnDef="type">
+            <th mat-header-cell *matHeaderCellDef>Type</th>
+            <td mat-cell *matCellDef="let vm">{{ vm.type }}</td>
+          </ng-container>
+          <ng-container matColumnDef="keyInfo">
+            <th mat-header-cell *matHeaderCellDef>Algorithm / Curve</th>
+            <td mat-cell *matCellDef="let vm">{{ keySummary(vm) }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="vmColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: vmColumns"></tr>
+        </table>
+      </div>
+      <p *ngIf="(didDocument.verificationMethod?.length || 0) === 0" class="empty-note">
+        No verification methods published.
+      </p>
+    </mat-card>
+
+    <mat-card class="section-card">
+      <h2>Service Endpoints ({{ didDocument.service?.length || 0 }})</h2>
+      <div *ngIf="(didDocument.service?.length || 0) > 0" class="table-wrapper">
+        <table
+          mat-table
+          [dataSource]="didDocument.service || []"
+          class="full-table"
+          data-testid="did-services"
+        >
+          <ng-container matColumnDef="id">
+            <th mat-header-cell *matHeaderCellDef>ID</th>
+            <td mat-cell *matCellDef="let svc" class="mono">{{ svc.id }}</td>
+          </ng-container>
+          <ng-container matColumnDef="type">
+            <th mat-header-cell *matHeaderCellDef>Type</th>
+            <td mat-cell *matCellDef="let svc">{{ svc.type }}</td>
+          </ng-container>
+          <ng-container matColumnDef="endpoint">
+            <th mat-header-cell *matHeaderCellDef>Endpoint</th>
+            <td mat-cell *matCellDef="let svc" class="mono">{{ formatEndpoint(svc) }}</td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="serviceColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: serviceColumns"></tr>
+        </table>
+      </div>
+      <p *ngIf="(didDocument.service?.length || 0) === 0" class="empty-note">
+        No service entries published.
+      </p>
+    </mat-card>
+
+    <mat-card class="section-card">
+      <h2>Raw DID Document JSON</h2>
+      <pre class="json-viewer" data-testid="did-raw-json">{{ formattedJson }}</pre>
+    </mat-card>
+  </ng-container>
+</div>
