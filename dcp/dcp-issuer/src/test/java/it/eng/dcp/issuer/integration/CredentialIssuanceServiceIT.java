@@ -59,6 +59,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
             .participantContextId("default")
             .holderPid("did:web:holder.example.com")
+            .holderDid("did:web:holder.example.com")
             .credentialIds(List.of(vc11ProfileId))
             .build();
 
@@ -101,6 +102,7 @@ public class CredentialIssuanceServiceIT extends BaseIssuerIntegrationTest {
         CredentialRequest request = CredentialRequest.Builder.newInstance()
             .participantContextId("default")
             .holderPid("did:web:holder.example.com")
+            .holderDid("did:web:holder.example.com")
             .credentialIds(List.of(vc20ProfileId))
             // If your system requires specifying the profile, do so here.
             .build();
