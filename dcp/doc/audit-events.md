@@ -60,8 +60,8 @@ dcp:
 
 ### Credential Issuance — Issuer-side ✅ Implemented
 
-Emitted by **`IssuerService`**, **`IssuerAPIService`**, and **`CredentialDeliveryService`** (`dcp-issuer`, source = `"issuer"`).
-All audit events are published from the **service layer**; `IssuerController` and `IssuerKeyRotationAPIController` contain no audit publishing logic (`KEY_ROTATED` is published by `KeyService` in `dcp-common`).
+Emitted by **`IssuerService`**, **`IssuerAPIService`**, **`CredentialDeliveryService`**, and **`CredentialDefinitionService`** (`dcp-issuer`, source = `"issuer"`).
+All audit events are published from the **service layer**; `IssuerController`, `CredentialDefinitionAPIController`, and `IssuerKeyRotationAPIController` contain no audit publishing logic (`KEY_ROTATED` is published by `KeyService` in `dcp-common`).
 
 | Enum constant | JSON label | When fired | Notable `details` keys |
 |---|---|---|---|
@@ -70,6 +70,13 @@ All audit events are published from the **service layer**; `IssuerController` an
 | `CREDENTIAL_DENIED` | `"Credential denied"` | `CredentialDeliveryService.rejectCredentialRequest()` — rejection notification sent | `issuerPid`, `holderDid`, `rejectionReason` |
 | `CREDENTIAL_DELIVERED` | `"Credential delivered"` | `CredentialDeliveryService.deliverCredentials()` — credentials sent, holder responded 2xx | `issuerPid`, `holderDid`, `credentialsCount`, `credentialTypes` |
 | `CREDENTIAL_DELIVERY_FAILED` | `"Credential delivery failed"` | `CredentialDeliveryService.deliverCredentials()` — no response or exception | `issuerPid`, `holderDid`, `reason` |
+| `CREDENTIAL_REVOKED` | `"Credential revoked"` | `IssuerAPIService.revokeStatusEntry()` — status list bit flipped to 1 | `statusListId`, `statusListIndex` |
+| `CREDENTIAL_DEFINITION_CREATED` | `"Credential definition created"` | `CredentialDefinitionService.create()` — new `DRAFT` definition created | `definitionId` |
+| `CREDENTIAL_DEFINITION_UPDATED` | `"Credential definition updated"` | `CredentialDefinitionService.update()` — unissued `DRAFT` definition updated | `definitionId` |
+| `CREDENTIAL_DEFINITION_ACTIVATED` | `"Credential definition activated"` | `CredentialDefinitionService.activate()` — definition transitioned `DRAFT → ACTIVE` | `definitionId` |
+| `CREDENTIAL_DEFINITION_DEACTIVATED` | `"Credential definition deactivated"` | `CredentialDefinitionService.deactivate()` — definition transitioned `ACTIVE → DRAFT` | `definitionId` |
+| `CREDENTIAL_DEFINITION_DELETED` | `"Credential definition deleted"` | `CredentialDefinitionService.deleteOrRevoke()` — unissued definition hard-deleted | `definitionId` |
+| `CREDENTIAL_DEFINITION_REVOKED` | `"Credential definition revoked"` | `CredentialDefinitionService.deleteOrRevoke()` — issued definition cascade-revoked and marked `REVOKED` | `definitionId`, `revokedCount` |
 | `TOKEN_VALIDATION_FAILED` | `"Token validation failed"` | `IssuerService.authorizeRequest()` — bearer token is null/blank | `reason` |
 
 ---

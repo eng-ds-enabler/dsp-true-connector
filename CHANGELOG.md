@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- DCP Issuer Verifiable Credential Definition CRUD, Hybrid Claims, Cascade Revocation & Admin UI:
+  - MongoDB-backed `CredentialDefinition` (`credential_definitions`) and `IssuedCredential` (`issued_credentials`) models and participant-scoped repositories in `dcp-issuer`, with JSON seed-if-empty startup bootstrap (`initial-credential-definitions.json`, configurable via `dcp.issuer.credential-definitions.seed-location`).
+  - `DefinitionDrivenCredentialGenerator` supporting `Map<String, ?>` claims in VC 1.1 and VC 2.0 JWTs, merging `defaultClaims` with approval-time `customClaims`, enforcing `ClaimRule`s (`required`, `overridable`, `allowedValues`, regex `pattern`), and protecting reserved key `id`.
+  - `CredentialDefinitionService` and `CredentialDefinitionAPIController` (`/api/issuer/credentials/**`) implementing `DRAFT`/`ACTIVE`/`REVOKED` lifecycle transitions, post-issuance and open-request edit guards (`409 Conflict`), hard-delete for unissued definitions (`204`), and batch cascade revocation (`StatusListService.revokeAll(...)`) for issued definitions (`200`).
+  - 6 new `DcpAuditEventType` constants (`CREDENTIAL_DEFINITION_CREATED`, `UPDATED`, `ACTIVATED`, `DEACTIVATED`, `DELETED`, `REVOKED`) in `dcp-common`, full OpenAPI YAML documentation in `dcp-issuer-docs.yaml`, `CredentialDefinitionAPIIT`, and optional Docker init script `ci/docker/issuer/init-credentials.sh`.
+  - Angular 19 Issuer UI views under `/credentials` (List, Detail, Create/Edit with Hybrid Claims Builder), schema-driven `ApproveRequestDialogComponent`, and Playwright E2E spec (`e2e/credential-definitions.spec.ts`).
 - DCP Issuer UI Phase 1: Angular 19 frontend in `dcp/dcp-issuer/frontend` served under `/ui/` by Spring Boot, `GET /api/issuer/auth/me` login flow, multi-stage single Docker image, and Playwright E2E CI workflow (see [`dcp/dcp-issuer/UI.md`](dcp/dcp-issuer/UI.md)).
 - DCP Issuer UI Phase 2: Property-gated Springdoc OpenAPI / Swagger UI (`issuer-admin-api` and `dcp-protocol` groups) backed by `dcp/dcp-issuer/src/main/resources/openapi/dcp-issuer-docs.yaml` and `IssuerOpenApiDocsDriftIT`.
 - DCP Issuer UI Phase 3: Shared Angular navigation shell and Credential Requests management (`GET /api/issuer/requests`, `GET /api/issuer/requests/{requestId}`, list/detail/approve/reject views and Playwright tests).

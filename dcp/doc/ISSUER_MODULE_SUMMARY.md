@@ -153,11 +153,24 @@ public void checkAndRotateKeys() {
 | Endpoint | Method | Purpose |
 |----------|--------|---------|
 | `/.well-known/did.json` | GET | Issuer DID document |
-| `/issuer/metadata` | GET | Issuer metadata |
+| `/issuer/metadata` | GET | Issuer metadata (active MongoDB definitions) |
 | `/issuer/credentials` | POST | Request credentials |
 | `/issuer/requests/{id}` | GET | Check request status |
-| `/issuer/requests/{id}/approve` | POST | Approve credential |
-| `/issuer/admin/rotate-key` | POST | Manual key rotation |
+| `/api/issuer/requests/{id}/approve` | POST | Approve credential request with hybrid custom claims |
+| `/api/issuer/credentials` | GET / POST | List or create `DRAFT` Verifiable Credential definitions |
+| `/api/issuer/credentials/options` | GET | Supported DCP profiles and DID binding methods |
+| `/api/issuer/credentials/{id}` | GET / PUT / DELETE | Inspect, update editable `DRAFT`, hard-delete unissued, or cascade-revoke issued definition |
+| `/api/issuer/credentials/{id}/activate` | POST | Transition `DRAFT` → `ACTIVE` (publish to `/issuer/metadata`) |
+| `/api/issuer/credentials/{id}/deactivate` | POST | Transition `ACTIVE` → `DRAFT` (hide from `/issuer/metadata`) |
+| `/api/issuer/credentials/{id}/issued` | GET | List `IssuedCredential` ledger records for a definition |
+| `/api/issuer/key/rotate` | POST | Manual key rotation |
+
+### Verifiable Credential Definition CRUD, Ledger & Admin UI
+
+- **Persistence (`dcp-issuer`):** `CredentialDefinition` (`credential_definitions`) and `IssuedCredential` (`issued_credentials`) MongoDB collections, seeded on empty DB from `initial-credential-definitions.json` (`CredentialDefinitionBootstrap`).
+- **Hybrid Claim Generation:** `DefinitionDrivenCredentialGenerator` merges `defaultClaims` with approval-time `customClaims`, validates all `ClaimRule`s before allocating status list entries, and signs VC 1.1 / VC 2.0 JWTs with `Map<String, ?>` claims.
+- **Batch Cascade Revocation:** Deleting an issued definition groups active `IssuedCredential` entries by `statusListId`, calls `StatusListService.revokeAll(...)` once per list, marks ledger entries revoked, and transitions the definition to `REVOKED`.
+- **Angular 19 Admin UI (`/ui/credentials`):** Provides List, Detail, Create/Edit (Hybrid Claims Builder), and schema-driven Approval Dialog views.
 
 ### Holder (Port 8083)
 
