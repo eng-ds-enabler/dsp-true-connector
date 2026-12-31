@@ -715,7 +715,8 @@ public class ConnectorSecurityConfig {
 
     private static String[] dcpAdministrationRoles(String authority) {
         return switch (authority) {
-            case DcpAuthorities.DCP_HOLDER_ADMIN, DcpAuthorities.DCP_ISSUER_ADMIN ->
+            case DcpAuthorities.DCP_HOLDER_ADMIN -> new String[]{Role.ADMIN.name()};
+            case DcpAuthorities.DCP_ISSUER_ADMIN ->
                     new String[]{Role.ADMIN.name(), Role.SUPER_ADMIN.name()};
             default -> throw new IllegalStateException(
                     "No connector role mapping for DCP administration authority: " + authority);

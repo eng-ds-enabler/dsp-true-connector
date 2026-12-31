@@ -5,8 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import it.eng.catalog.model.Action;
 import it.eng.catalog.model.LeftOperand;
 import it.eng.catalog.model.Operator;
+import it.eng.dcp.common.audit.DcpAuditProperties;
 import org.bson.Document;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -21,6 +23,7 @@ import java.util.Arrays;
 
 @Configuration
 @EnableMongoAuditing
+@EnableConfigurationProperties(DcpAuditProperties.class)
 @EnableMongoRepositories(basePackages = {"it.eng.tools.repository", "it.eng.tools.s3.repository",
         "it.eng.connector.repository",
         "it.eng.catalog.repository",
