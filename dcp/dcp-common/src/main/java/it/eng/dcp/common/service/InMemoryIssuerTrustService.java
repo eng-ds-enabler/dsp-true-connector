@@ -4,6 +4,9 @@ import it.eng.dcp.common.util.DidUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -49,6 +52,19 @@ public class InMemoryIssuerTrustService implements IssuerTrustService {
     public Set<String> getTrustedIssuers(String credentialType) {
         Set<String> issuers = trustMap.get(credentialType);
         return issuers == null ? Collections.emptySet() : Collections.unmodifiableSet(issuers);
+    }
+
+    @Override
+    public Map<String, Set<String>> getAllTrustedIssuers() {
+        Map<String, Set<String>> byIssuer = new HashMap<>();
+        trustMap.forEach((credentialType, issuers) -> {
+            for (String issuerDid : issuers) {
+                byIssuer.computeIfAbsent(issuerDid, k -> new LinkedHashSet<>()).add(credentialType);
+            }
+        });
+        Map<String, Set<String>> immutable = new HashMap<>();
+        byIssuer.forEach((issuerDid, types) -> immutable.put(issuerDid, Collections.unmodifiableSet(types)));
+        return Collections.unmodifiableMap(immutable);
     }
 
     @Override

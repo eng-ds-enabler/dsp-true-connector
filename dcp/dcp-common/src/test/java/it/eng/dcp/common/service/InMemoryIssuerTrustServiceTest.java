@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -284,6 +285,54 @@ class InMemoryIssuerTrustServiceTest {
             service.removeTrust(MEMBERSHIP_CREDENTIAL, DID_PLAIN);
 
             assertFalse(service.isTrustedIssuer(DID_PLAIN));
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Listing all trusted issuers
+    // -------------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("getAllTrustedIssuers")
+    class AllTrustedIssuers {
+
+        @Test
+        @DisplayName("getAllTrustedIssuers returns empty map when no trust is configured")
+        void getAllTrustedIssuers_returnsEmptyMapWhenEmpty() {
+            assertTrue(service.getAllTrustedIssuers().isEmpty());
+        }
+
+        @Test
+        @DisplayName("getAllTrustedIssuers groups credential types by normalized issuer DID")
+        void getAllTrustedIssuersShouldGroupCredentialTypesByIssuerDid() {
+            service.addTrust(MEMBERSHIP_CREDENTIAL, "did:web:issuer-a.example.org");
+            service.addTrust("DataProcessorCredential", "did:web:issuer-a.example.org");
+            service.addTrust(MEMBERSHIP_CREDENTIAL, "did:web:issuer-b.example.org");
+            service.addTrust(VERIFIABLE_CREDENTIAL, DID_ENCODED);
+            service.addTrust(MEMBERSHIP_CREDENTIAL, DID_PLAIN);
+
+            Map<String, Set<String>> all = service.getAllTrustedIssuers();
+
+            assertEquals(3, all.size());
+            assertEquals(Set.of(MEMBERSHIP_CREDENTIAL, "DataProcessorCredential"),
+                    all.get("did:web:issuer-a.example.org"));
+            assertEquals(Set.of(MEMBERSHIP_CREDENTIAL),
+                    all.get("did:web:issuer-b.example.org"));
+            assertEquals(Set.of(VERIFIABLE_CREDENTIAL, MEMBERSHIP_CREDENTIAL),
+                    all.get(DID_PLAIN));
+        }
+
+        @Test
+        @DisplayName("getAllTrustedIssuers returns unmodifiable map and unmodifiable value sets")
+        void getAllTrustedIssuers_returnsUnmodifiableViews() {
+            service.addTrust(MEMBERSHIP_CREDENTIAL, DID_PLAIN);
+
+            Map<String, Set<String>> all = service.getAllTrustedIssuers();
+
+            assertThrows(UnsupportedOperationException.class,
+                    () -> all.put("did:web:other.example.org", Set.of(MEMBERSHIP_CREDENTIAL)));
+            assertThrows(UnsupportedOperationException.class,
+                    () -> all.get(DID_PLAIN).add(VERIFIABLE_CREDENTIAL));
         }
     }
 }
