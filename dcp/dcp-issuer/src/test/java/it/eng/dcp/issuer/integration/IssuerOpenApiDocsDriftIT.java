@@ -57,7 +57,13 @@ class IssuerOpenApiDocsDriftIT extends BaseIssuerIntegrationTest {
                 "/api/issuer/metadata",
                 "/api/issuer/audit",
                 "/api/issuer/key",
-                "/api/issuer/key/rotate");
+                "/api/issuer/key/rotate",
+                "/api/issuer/credentials",
+                "/api/issuer/credentials/options",
+                "/api/issuer/credentials/{id}",
+                "/api/issuer/credentials/{id}/issued",
+                "/api/issuer/credentials/{id}/activate",
+                "/api/issuer/credentials/{id}/deactivate");
 
         assertEquals(expectedPaths, fieldNames(paths));
         assertTrue(openApi.path("components").path("securitySchemes").has("basicAuth"));

@@ -55,9 +55,29 @@ class DcpAuditEventTypeTest {
         }
 
         @Test
-        @DisplayName("All 26 enum constants are present")
+        @DisplayName("All 32 enum constants are present")
         void allConstantsPresent() {
-            assertEquals(26, DcpAuditEventType.values().length);
+            assertEquals(32, DcpAuditEventType.values().length);
+        }
+
+        @Test
+        @DisplayName("Credential definition audit event types round-trip by label and name")
+        void credentialDefinitionEventTypes_roundTrip() {
+            List<DcpAuditEventType> definitionTypes = List.of(
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_CREATED,
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_UPDATED,
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_ACTIVATED,
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_DEACTIVATED,
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_DELETED,
+                    DcpAuditEventType.CREDENTIAL_DEFINITION_REVOKED
+            );
+
+            for (DcpAuditEventType type : definitionTypes) {
+                assertSame(type, DcpAuditEventType.fromLabel(type.toString()),
+                        "Label round-trip failed for: " + type.name());
+                assertSame(type, DcpAuditEventType.fromLabel(type.name()),
+                        "Name round-trip failed for: " + type.name());
+            }
         }
 
         @Test

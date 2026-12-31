@@ -47,6 +47,24 @@ public enum DcpAuditEventType {
     /** A previously issued credential was revoked via the status list. */
     CREDENTIAL_REVOKED("Credential revoked"),
 
+    /** An operator created a new credential definition. */
+    CREDENTIAL_DEFINITION_CREATED("Credential definition created"),
+
+    /** An operator updated a draft credential definition. */
+    CREDENTIAL_DEFINITION_UPDATED("Credential definition updated"),
+
+    /** An operator activated a credential definition for issuer metadata and issuance. */
+    CREDENTIAL_DEFINITION_ACTIVATED("Credential definition activated"),
+
+    /** An operator deactivated a credential definition, removing it from issuer metadata. */
+    CREDENTIAL_DEFINITION_DEACTIVATED("Credential definition deactivated"),
+
+    /** An operator permanently deleted an unissued credential definition. */
+    CREDENTIAL_DEFINITION_DELETED("Credential definition deleted"),
+
+    /** An operator revoked a credential definition and cascade-revoked its issued credentials. */
+    CREDENTIAL_DEFINITION_REVOKED("Credential definition revoked"),
+
     // -------------------------------------------------------------------------
     // Credential lifecycle — holder-side
     // -------------------------------------------------------------------------

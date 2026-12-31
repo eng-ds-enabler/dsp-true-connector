@@ -77,9 +77,19 @@
           <h2>Supported Credentials ({{ supportedCredentials.length }})</h2>
           <p class="issuer-did mono" data-testid="dashboard-issuer-did">{{ issuerDid }}</p>
         </div>
-        <a mat-stroked-button routerLink="/did-document" data-testid="dashboard-did-link">
-          View DID Document
-        </a>
+        <div class="section-actions" style="display: flex; gap: 8px;">
+          <a
+            mat-flat-button
+            color="primary"
+            routerLink="/credentials"
+            data-testid="dashboard-credentials-link"
+          >
+            Manage Credentials
+          </a>
+          <a mat-stroked-button routerLink="/did-document" data-testid="dashboard-did-link">
+            View DID Document
+          </a>
+        </div>
       </div>
 
       <div *ngIf="supportedCredentials.length > 0" class="table-wrapper">

@@ -9,7 +9,9 @@ import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.IssuedCredential;
 import it.eng.dcp.issuer.model.StatusList;
+import it.eng.dcp.issuer.repository.IssuedCredentialRepository;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -20,6 +22,7 @@ import it.eng.dcp.issuer.service.StatusListService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -39,6 +42,7 @@ public class IssuerAPIService {
     private final CredentialMetadataService metadataService;
     private final StatusListService statusListService;
     private final IssuerIdentity issuerIdentity;
+    private final IssuedCredentialRepository issuedCredentialRepository;
 
     public IssuerAPIService(CredentialRequestRepository requestRepository,
                             CredentialIssuanceService issuanceService,
@@ -47,7 +51,8 @@ public class IssuerAPIService {
                             DcpAuditEventRepository auditEventRepository,
                             CredentialMetadataService metadataService,
                             StatusListService statusListService,
-                            IssuerIdentity issuerIdentity) {
+                            IssuerIdentity issuerIdentity,
+                            IssuedCredentialRepository issuedCredentialRepository) {
         this.requestRepository = requestRepository;
         this.issuanceService = issuanceService;
         this.deliveryService = deliveryService;
@@ -56,6 +61,7 @@ public class IssuerAPIService {
         this.metadataService = metadataService;
         this.statusListService = statusListService;
         this.issuerIdentity = issuerIdentity;
+        this.issuedCredentialRepository = issuedCredentialRepository;
     }
 
     /**
@@ -153,6 +159,7 @@ public class IssuerAPIService {
                 .orElseThrow(() -> new NoSuchElementException("Credential request not found: " + requestId));
 
         List<CredentialMessage.CredentialContainer> credentials;
+        List<IssuedCredential> issuedRecords = List.of();
 
         if (providedCredentials != null && !providedCredentials.isEmpty()) {
             // Manual credential provision
@@ -171,14 +178,16 @@ public class IssuerAPIService {
                 log.info("Applying {} constraints to credential generation", constraintsData.size());
             }
 
-            // The issuance service resolves each requested ID to its credentialsSupported entry and sets
-            // that entry's type, profile and format on the generated credential
+            // The issuance service resolves each requested ID to its active CredentialDefinition and sets
+            // that definition's type, profile, validated claims, and format on the generated credential
             try {
-                credentials = issuanceService.generateCredentials(
+                CredentialIssuanceService.GeneratedCredentialBatch batch = issuanceService.generateCredentialBatch(
                         credentialRequest,
                         customClaims,
                         constraintsData
                 );
+                credentials = batch.containers();
+                issuedRecords = batch.issuedCredentials();
             } catch (CredentialIssuanceException e) {
                 // At least one credential could not be issued: deliver none and tell the holder (DCP 1.0.1 §6.5.1)
                 boolean rejected = deliveryService.rejectCredentialRequest(requestId, e.getMessage());
@@ -196,6 +205,10 @@ public class IssuerAPIService {
 
         if (!success) {
             throw new IllegalStateException("Failed to deliver credentials to holder");
+        }
+
+        if (!issuedRecords.isEmpty()) {
+            issuedCredentialRepository.saveAll(issuedRecords);
         }
 
         List<String> credentialTypes = credentials.stream()
@@ -256,6 +269,13 @@ public class IssuerAPIService {
         String participantContextId = issuerIdentity.participant().id();
         boolean revoked = statusListService.revoke(participantContextId, statusListId, index);
         if (revoked) {
+            issuedCredentialRepository
+                    .findByParticipantContextIdAndStatusListIdAndStatusListIndex(
+                            participantContextId, statusListId, index)
+                    .ifPresent(record -> {
+                        record.markRevoked(Instant.now());
+                        issuedCredentialRepository.save(record);
+                    });
             auditPublisher.publishEvent(
                     participantContextId,
                     DcpAuditEventType.CREDENTIAL_REVOKED,

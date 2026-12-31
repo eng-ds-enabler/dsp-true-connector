@@ -217,6 +217,7 @@ Operation and schema descriptions live in `dcp/dcp-issuer/src/main/resources/ope
 | `/ui/home` | Issuer Dashboard: request counts, revoked credentials, active key, service health, and supported credentials (`GET /api/issuer/metadata`) |
 | `/ui/requests` | Credential Requests list with status filtering (`GET /api/issuer/requests`) |
 | `/ui/requests/:requestId` | Credential Request details, Approve (optional `customClaims`), and Reject (mandatory reason) |
+| `/ui/credentials` | Verifiable Credential Definitions CRUD, lifecycle (`DRAFT`/`ACTIVE`/`REVOKED`), hybrid claim rules, and cascade revocation (`/api/issuer/credentials/**`) |
 | `/ui/did-document` | Issuer DID Document viewer (`GET /.well-known/did.json`) with verification methods, services, and raw JSON copy |
 | `/ui/keys` | Signing Key Management (`GET /api/issuer/key`) and manual key rotation (`POST /api/issuer/key/rotate`) |
 | `/ui/status-lists` | Status Lists overview (`GET /api/issuer/status-lists`) |
@@ -241,23 +242,58 @@ docker compose up -d
 
 ### Manual Seeding via `mongosh`
 
-If MongoDB already has an existing volume, you can insert a sample request manually:
+If MongoDB already has an existing volume, you can insert an active `CityCredential` definition (with hybrid claim rule `city` restricted to `NoviSad`, `Belgrade`, `Negotin`, `Mojmilovo`) and a sample `RECEIVED` credential request (`req-demo-003`) requesting it:
 
 ```bash
 docker exec -i dcp-issuer-mongodb mongosh issuer_db --eval '
-db.credential_requests.insertOne({
-  _id: "req-demo-003",
-  participantContextId: "Engineering-Issuer",
-  issuerPid: "req-demo-003",
-  holderPid: "holder-pid-003",
-  holderDid: "did:web:localhost%3A8080:connector-a",
-  credentialIds: [
-    "urn:uuid:550e8400-e29b-41d4-a716-446655440000",
-    "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7"
-  ],
-  status: "RECEIVED",
-  createdAt: new Date()
-});
+db.credential_definitions.updateOne(
+  { _id: "urn:uuid:c1710000-0000-4000-8000-000000000001" },
+  {
+    $setOnInsert: {
+      _id: "urn:uuid:c1710000-0000-4000-8000-000000000001",
+      participantContextId: "Engineering-Issuer",
+      credentialType: "CityCredential",
+      credentialSchema: "https://example.com/schemas/city-credential.json",
+      offerReason: "issuance",
+      bindingMethods: ["did:web"],
+      profile: "vc20-bssl/jwt",
+      defaultClaims: {},
+      claimRules: [
+        {
+          name: "city",
+          required: true,
+          overridable: true,
+          allowedValues: ["NoviSad", "Belgrade", "Negotin", "Mojmilovo"],
+          pattern: null
+        }
+      ],
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      activatedAt: new Date()
+    }
+  },
+  { upsert: true }
+);
+
+db.credential_requests.updateOne(
+  { _id: "req-demo-003" },
+  {
+    $setOnInsert: {
+      _id: "req-demo-003",
+      participantContextId: "Engineering-Issuer",
+      issuerPid: "req-demo-003",
+      holderPid: "holder-pid-003",
+      holderDid: "did:web:localhost%3A8080:connector-a",
+      credentialIds: [
+        "urn:uuid:c1710000-0000-4000-8000-000000000001"
+      ],
+      status: "RECEIVED",
+      createdAt: new Date()
+    }
+  },
+  { upsert: true }
+);
 '
 ```
 

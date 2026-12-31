@@ -7,6 +7,8 @@ import it.eng.dcp.common.participant.ParticipantContext;
 import it.eng.dcp.common.repository.CredentialRequestRepository;
 import it.eng.dcp.common.repository.DcpAuditEventRepository;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
+import it.eng.dcp.issuer.model.IssuedCredential;
+import it.eng.dcp.issuer.repository.IssuedCredentialRepository;
 import it.eng.dcp.issuer.service.CredentialDeliveryService;
 import it.eng.dcp.issuer.service.CredentialIssuanceException;
 import it.eng.dcp.issuer.service.CredentialIssuanceService;
@@ -47,6 +49,7 @@ public class IssuerAPIServiceTest {
     @Mock private CredentialMetadataService metadataService;
     @Mock private StatusListService statusListService;
     @Mock private IssuerIdentity issuerIdentity;
+    @Mock private IssuedCredentialRepository issuedCredentialRepository;
 
     @BeforeEach
     void setUp() {
@@ -63,13 +66,23 @@ public class IssuerAPIServiceTest {
         when(req.getCredentialIds()).thenReturn(List.of("cred1"));
         CredentialMessage.CredentialContainer container = mock(CredentialMessage.CredentialContainer.class);
         when(container.getCredentialType()).thenReturn("MembershipCredential");
-        when(issuanceService.generateCredentials(eq(req), any(), any())).thenReturn(List.of(container));
+        IssuedCredential issuedRecord = IssuedCredential.Builder.newInstance()
+                .participantContextId("default")
+                .credentialDefinitionId("cred1")
+                .credentialType("MembershipCredential")
+                .requestId(requestId)
+                .holderDid("did:web:holder.example.com")
+                .build();
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
+                .thenReturn(new CredentialIssuanceService.GeneratedCredentialBatch(
+                        List.of(container), List.of(issuedRecord)));
         when(deliveryService.deliverCredentials(eq(requestId), any())).thenReturn(true);
 
         IssuerService.ApprovalResult result = issuerAPIService.approveAndDeliverCredentials(requestId, Map.of(), List.of(), null);
 
         assertTrue(result.isSuccess());
         assertTrue(result.getCredentialsCount() > 0);
+        verify(issuedCredentialRepository).saveAll(List.of(issuedRecord));
 
         ArgumentCaptor<DcpAuditEventType> typeCaptor = ArgumentCaptor.forClass(DcpAuditEventType.class);
         verify(auditPublisher).publishEvent(any(), typeCaptor.capture(), any(), any(), any(), any(), any(), any(), any());
@@ -102,10 +115,13 @@ public class IssuerAPIServiceTest {
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
         when(req.getCredentialIds()).thenReturn(List.of("cred1"));
-        when(issuanceService.generateCredentials(eq(req), any(), any())).thenReturn(List.of(mock(CredentialMessage.CredentialContainer.class)));
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
+                .thenReturn(new CredentialIssuanceService.GeneratedCredentialBatch(
+                        List.of(mock(CredentialMessage.CredentialContainer.class)), List.of()));
         when(deliveryService.deliverCredentials(eq(requestId), any())).thenReturn(false);
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> issuerAPIService.approveAndDeliverCredentials(requestId, Map.of(), List.of(), null));
         assertTrue(ex.getMessage().contains("Failed to deliver credentials"));
+        verify(issuedCredentialRepository, never()).saveAll(any());
     }
 
     @Test
@@ -114,7 +130,7 @@ public class IssuerAPIServiceTest {
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
         when(req.getCredentialIds()).thenReturn(List.of("cred1", "cred2"));
-        when(issuanceService.generateCredentials(eq(req), any(), any()))
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
                 .thenThrow(new CredentialIssuanceException("Failed to issue credential(s) [cred2]", List.of("cred2")));
         when(deliveryService.rejectCredentialRequest(eq(requestId), contains("cred2"))).thenReturn(true);
 
@@ -123,6 +139,7 @@ public class IssuerAPIServiceTest {
 
         assertTrue(ex.getMessage().contains("request rejected"));
         verify(deliveryService, never()).deliverCredentials(any(), any());
+        verify(issuedCredentialRepository, never()).saveAll(any());
         verify(auditPublisher, never()).publishEvent(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
 
@@ -131,7 +148,7 @@ public class IssuerAPIServiceTest {
         String requestId = "id1";
         CredentialRequest req = mock(CredentialRequest.class);
         when(requestRepository.findByParticipantContextIdAndIssuerPid("default", requestId)).thenReturn(Optional.of(req));
-        when(issuanceService.generateCredentials(eq(req), any(), any()))
+        when(issuanceService.generateCredentialBatch(eq(req), any(), any()))
                 .thenThrow(new CredentialIssuanceException("Failed to issue credential(s) [cred2]", List.of("cred2")));
         when(deliveryService.rejectCredentialRequest(eq(requestId), any())).thenReturn(false);
 
@@ -174,12 +191,26 @@ public class IssuerAPIServiceTest {
     }
 
     @Test
-    @DisplayName("revokeStatusEntry revokes the entry and emits CREDENTIAL_REVOKED")
-    void revokeStatusEntry_revoked_emitsAuditEvent() {
+    @DisplayName("revokeStatusEntry revokes the entry, syncs matching IssuedCredential, and emits CREDENTIAL_REVOKED")
+    void revokeStatusEntry_revoked_syncsLedgerAndEmitsAuditEvent() {
+        IssuedCredential record = IssuedCredential.Builder.newInstance()
+                .participantContextId("default")
+                .credentialDefinitionId("urn:uuid:cred-def-1")
+                .credentialType("MembershipCredential")
+                .requestId("req-1")
+                .holderDid("did:web:holder.example.com")
+                .statusListId("list-1")
+                .statusListIndex(4)
+                .build();
         when(statusListService.revoke("default", "list-1", 4)).thenReturn(true);
+        when(issuedCredentialRepository.findByParticipantContextIdAndStatusListIdAndStatusListIndex("default", "list-1", 4))
+                .thenReturn(Optional.of(record));
 
         assertTrue(issuerAPIService.revokeStatusEntry("list-1", 4));
 
+        assertTrue(record.isRevoked());
+        assertNotNull(record.getRevokedAt());
+        verify(issuedCredentialRepository).save(record);
         verify(auditPublisher).publishEvent(any(), eq(DcpAuditEventType.CREDENTIAL_REVOKED), any(), eq("issuer"),
                 isNull(), isNull(), isNull(), isNull(), eq(Map.of("statusListId", "list-1", "statusListIndex", 4)));
     }

@@ -1,24 +1,50 @@
-# Issuer Metadata Configuration
+# Issuer Metadata & Credential Definitions
 
 ## Overview
 
-The `/issuer/metadata` endpoint provides information about the credentials that the issuer supports. This metadata helps holders/wallets understand what credentials are available and how to request them.
+The `/issuer/metadata` endpoint (and admin mirror `/api/issuer/metadata`) advertises the Verifiable Credentials currently supported by the Issuer. Supported credentials are persisted in MongoDB (`credential_definitions` collection) as `CredentialDefinition` documents and managed at runtime through the Issuer Admin API (`/api/issuer/credentials/**`) and Angular UI (`/ui/credentials`).
 
-**Important:** This endpoint requires credentials to be configured in `dcp.credentials.supported` properties. No default credentials are provided.
+Only definitions in **`ACTIVE`** status are published in `IssuerMetadata.credentialsSupported` and eligible for credential issuance. Definitions in **`DRAFT`** or **`REVOKED`** status are excluded.
 
 ## Endpoint
 
 **GET** `/issuer/metadata`
 
 ### Authentication
-Requires a valid Bearer token in the Authorization header.
+Requires a valid Bearer Self-Issued ID Token in the Authorization header.
 
 ### Response
 Returns an `IssuerMetadata` object containing:
 - `issuer`: The DID of the issuer
-- `credentialsSupported`: Array of credential objects describing available credentials
+- `credentialsSupported`: Array of `CredentialObject` entries projected from all `ACTIVE` `CredentialDefinition` documents (an empty array `[]` is schema-valid per DCP v1.0 when no active definitions exist)
 
-## Configuration
+## Startup Seeding (Seed-If-Empty)
+
+On startup, `CredentialDefinitionBootstrap` (`ApplicationRunner`) checks whether `credential_definitions` is empty for the issuer's participant context:
+
+- **When empty and seed file exists:** loads a JSON array from `dcp.issuer.credential-definitions.seed-location` (default: `classpath:initial-credential-definitions.json`) and inserts those definitions into MongoDB.
+- **When definitions already exist or the seed file is absent:** skips seeding cleanly without overwriting runtime changes.
+
+### Lifecycle States & Guards
+
+| Status | Visible in `/issuer/metadata` | Editable (`PUT`) | Notes |
+|---|---|---|---|
+| `DRAFT` | No | Yes, iff `issuedCount == 0` and `pendingRequestCount == 0` | Initial state for definitions created via `POST /api/issuer/credentials`. |
+| `ACTIVE` | Yes | No (`409 Conflict` — deactivate first) | Eligible for holder requests and issuance. |
+| `REVOKED` | No | No (`409 Conflict`) | Terminal state after cascade-revoking an issued definition via `DELETE`. |
+
+### Hybrid Claim Configuration
+
+Each `CredentialDefinition` supports:
+- **`defaultClaims`**: fixed or default subject claims automatically embedded into `credentialSubject`.
+- **`claimRules`**: per-claim validation rules evaluated at approval time (`POST /api/issuer/requests/{id}/approve` `customClaims`):
+  - `name`: claim key (reserved key `"id"` is forbidden; `credentialSubject.id` is always bound to the holder DID)
+  - `required`: rejects issuance (`400 Bad Request`) if missing
+  - `overridable`: when `false` and a default exists, rejects approval-time override
+  - `allowedValues`: optional enum constraint (e.g., `["INTERNAL", "EXTERNAL", "OWNER"]`)
+  - `pattern`: optional Java regex (e.g., `^[A-Z]{2}$` for ISO country codes)
+
+## Legacy Static Configuration Reference
 
 ### Configuration-Based Metadata (Recommended)
 

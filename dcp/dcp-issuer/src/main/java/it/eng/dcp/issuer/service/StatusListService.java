@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -152,6 +153,47 @@ public class StatusListService {
             statusListRepository.save(statusList);
             log.info("Revoked status list entry {} in list {}", index, statusListId);
             return true;
+        });
+    }
+
+    /**
+     * Batch-revokes multiple allocated entries in a single status list: validates all indices first, sets every
+     * unset bit, and re-signs and saves the list once if at least one bit changed.
+     *
+     * @param participantContextId the issuer's owning participant context identifier
+     * @param statusListId the list ID
+     * @param indices the status list indices to revoke
+     * @return the number of entries newly revoked by this call (already-revoked entries are not counted)
+     * @throws NoSuchElementException if the list does not exist for this participant
+     * @throws IllegalArgumentException if any index is null or has not been allocated
+     */
+    public int revokeAll(String participantContextId, String statusListId, Collection<Integer> indices) {
+        Objects.requireNonNull(participantContextId, "participantContextId");
+        if (indices == null || indices.isEmpty()) {
+            return 0;
+        }
+        return withRetry(() -> {
+            StatusList statusList = findOwnList(participantContextId, statusListId)
+                    .orElseThrow(() -> new NoSuchElementException("Status list not found: " + statusListId));
+            for (Integer index : indices) {
+                if (index == null || !statusList.isAllocated(index)) {
+                    throw new IllegalArgumentException(
+                            "Status list index " + index + " is not allocated in list " + statusListId);
+                }
+            }
+            int newlyRevoked = 0;
+            for (Integer index : indices) {
+                if (!statusList.isSet(index)) {
+                    statusList.setBit(index);
+                    newlyRevoked++;
+                }
+            }
+            if (newlyRevoked > 0) {
+                statusList.setSignedCredential(credentialGenerator.generate(statusList));
+                statusListRepository.save(statusList);
+                log.info("Batch revoked {} status list entries in list {}", newlyRevoked, statusListId);
+            }
+            return newlyRevoked;
         });
     }
 

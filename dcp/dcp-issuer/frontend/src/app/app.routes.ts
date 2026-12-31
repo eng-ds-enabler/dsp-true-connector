@@ -31,6 +31,38 @@ export const routes: Routes = [
       ).then((m) => m.CredentialRequestDetailComponent),
   },
   {
+    path: 'credentials',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-definitions/credential-definitions-list/credential-definitions-list.component'
+      ).then((m) => m.CredentialDefinitionsListComponent),
+  },
+  {
+    path: 'credentials/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-definitions/credential-definition-form/credential-definition-form.component'
+      ).then((m) => m.CredentialDefinitionFormComponent),
+  },
+  {
+    path: 'credentials/:credentialId',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-definitions/credential-definition-detail/credential-definition-detail.component'
+      ).then((m) => m.CredentialDefinitionDetailComponent),
+  },
+  {
+    path: 'credentials/:credentialId/edit',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import(
+        './components/credential-definitions/credential-definition-form/credential-definition-form.component'
+      ).then((m) => m.CredentialDefinitionFormComponent),
+  },
+  {
     path: 'did-document',
     canActivate: [authGuard],
     loadComponent: () =>
