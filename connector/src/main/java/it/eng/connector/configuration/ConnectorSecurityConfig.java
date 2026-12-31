@@ -267,6 +267,8 @@ public class ConnectorSecurityConfig {
                     .addFilterBefore(keycloakFilter.getObject(), UsernamePasswordAuthenticationFilter.class)
                     .addFilterAfter(apiTenantContextFilter.getObject(), UsernamePasswordAuthenticationFilter.class)
                     .authorizeHttpRequests(auth -> {
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/dcp/status")
+                                .hasAnyRole(Role.ADMIN.name(), Role.SUPER_ADMIN.name());
                         for (AdministrationEndpoint endpoint : dcpEndpointGroups.administrationEndpoints()) {
                             auth.requestMatchers(endpoint.pathPattern())
                                     .hasAnyRole(dcpAdministrationRoles(endpoint.authority()));
@@ -290,6 +292,8 @@ public class ConnectorSecurityConfig {
                             UsernamePasswordAuthenticationFilter.class)
                     .addFilterAfter(apiTenantContextFilter.getObject(), UsernamePasswordAuthenticationFilter.class)
                     .authorizeHttpRequests(auth -> {
+                        auth.requestMatchers(HttpMethod.GET, "/api/v1/dcp/status")
+                                .hasAnyRole(Role.ADMIN.name(), Role.SUPER_ADMIN.name());
                         for (AdministrationEndpoint endpoint : dcpEndpointGroups.administrationEndpoints()) {
                             auth.requestMatchers(endpoint.pathPattern())
                                     .hasAnyRole(dcpAdministrationRoles(endpoint.authority()));
