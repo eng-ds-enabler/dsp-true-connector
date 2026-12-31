@@ -51,8 +51,8 @@ class DcpDefaultSecurityStandaloneIT {
     }
 
     @ParameterizedTest(name = "POST {0} without credentials")
-    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/issuer/requests/r1/approve", "/api/key/rotate",
-            "/api/did/regenerate", "/api/v1/dcp/credentials", "/api/dev/token/generate", "/api/issuer/not-yet-mapped"})
+    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/issuer/requests/r1/approve", "/api/v1/dcp/keys/rotate",
+            "/api/v1/dcp/did", "/api/v1/dcp/credentials", "/api/dev/token/generate", "/api/issuer/not-yet-mapped"})
     @DisplayName("Administration endpoints answer 401 with a Basic challenge without credentials")
     void adminEndpoint_noCredentials_returns401(String path) throws Exception {
         mockMvc.perform(post(path))
@@ -74,7 +74,7 @@ class DcpDefaultSecurityStandaloneIT {
     void holderAdminFailures_doNotLockIssuerAdmin() throws Exception {
         String clientIp = "198.51.100.41";
         for (int attempt = 0; attempt < 5; attempt++) {
-            mockMvc.perform(post("/api/key/rotate")
+            mockMvc.perform(post("/api/v1/dcp/keys/rotate")
                             .with(httpBasic("issuer-admin", "wrong"))
                             .with(request -> {
                                 request.setRemoteAddr(clientIp);
@@ -109,7 +109,7 @@ class DcpDefaultSecurityStandaloneIT {
     }
 
     @ParameterizedTest(name = "POST {0} as issuer-admin")
-    @ValueSource(strings = {"/api/key/rotate", "/api/did/regenerate", "/api/v1/dcp/credentials", "/api/dev/token/generate"})
+    @ValueSource(strings = {"/api/v1/dcp/keys/rotate", "/api/v1/dcp/did", "/api/v1/dcp/credentials", "/api/dev/token/generate"})
     @DisplayName("Holder administration endpoints answer 403 for a user without DCP_HOLDER_ADMIN")
     void holderAdminEndpoint_wrongAuthority_returns403(String path) throws Exception {
         mockMvc.perform(post(path).with(httpBasic("issuer-admin", "issuer-secret")))
@@ -121,7 +121,7 @@ class DcpDefaultSecurityStandaloneIT {
     void adminEndpoint_matchingAuthority_returns200() throws Exception {
         mockMvc.perform(post("/api/issuer/key/rotate").with(httpBasic("issuer-admin", "issuer-secret")))
                 .andExpect(status().isOk());
-        mockMvc.perform(post("/api/key/rotate").with(httpBasic("holder-admin", "holder-secret")))
+        mockMvc.perform(post("/api/v1/dcp/keys/rotate").with(httpBasic("holder-admin", "holder-secret")))
                 .andExpect(status().isOk());
     }
 

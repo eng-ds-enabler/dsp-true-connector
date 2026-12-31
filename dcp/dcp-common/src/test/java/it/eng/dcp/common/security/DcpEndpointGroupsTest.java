@@ -45,9 +45,11 @@ class DcpEndpointGroupsTest {
         assertTrue(groups.administrationEndpoints().contains(
                 new AdministrationEndpoint("/api/issuer/**", DcpAuthorities.DCP_ISSUER_ADMIN)));
         assertTrue(groups.administrationEndpoints().contains(
-                new AdministrationEndpoint("/api/key/**", DcpAuthorities.DCP_HOLDER_ADMIN)));
+                new AdministrationEndpoint("/api/v1/dcp/**", DcpAuthorities.DCP_HOLDER_ADMIN)));
         assertTrue(groups.administrationEndpoints().contains(
                 new AdministrationEndpoint("/api/dev/token/**", DcpAuthorities.DCP_HOLDER_ADMIN)));
+        assertFalse(groups.administrationPaths().contains("/api/did/**"));
+        assertFalse(groups.administrationPaths().contains("/api/key/**"));
         assertEquals(groups.administrationEndpoints().size(), groups.administrationPaths().size());
     }
 

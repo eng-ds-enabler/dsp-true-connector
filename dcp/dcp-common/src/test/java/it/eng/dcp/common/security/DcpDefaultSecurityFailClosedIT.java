@@ -28,7 +28,7 @@ class DcpDefaultSecurityFailClosedIT {
     private MockMvc mockMvc;
 
     @ParameterizedTest(name = "POST {0} without credentials")
-    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/issuer/requests/r1/approve", "/api/key/rotate",
+    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/issuer/requests/r1/approve", "/api/v1/dcp/keys/rotate",
             "/api/dev/token/generate"})
     @DisplayName("Without administration users every administration request without credentials gets 401")
     void adminEndpoint_noUsersNoCredentials_returns401(String path) throws Exception {
@@ -36,7 +36,7 @@ class DcpDefaultSecurityFailClosedIT {
     }
 
     @ParameterizedTest(name = "POST {0} with Basic credentials")
-    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/key/rotate"})
+    @ValueSource(strings = {"/api/issuer/key/rotate", "/api/v1/dcp/keys/rotate"})
     @DisplayName("Without administration users any Basic credentials get 401")
     void adminEndpoint_noUsersWithCredentials_returns401(String path) throws Exception {
         mockMvc.perform(post(path).with(httpBasic("admin", "admin"))).andExpect(status().isUnauthorized());

@@ -100,8 +100,6 @@ public record DcpEndpointGroups(
 
         List<AdministrationEndpoint> administration = List.of(
                 new AdministrationEndpoint("/api/issuer/**", DcpAuthorities.DCP_ISSUER_ADMIN),
-                new AdministrationEndpoint("/api/did/**", DcpAuthorities.DCP_HOLDER_ADMIN),
-                new AdministrationEndpoint("/api/key/**", DcpAuthorities.DCP_HOLDER_ADMIN),
                 new AdministrationEndpoint("/api/v1/dcp/**", DcpAuthorities.DCP_HOLDER_ADMIN),
                 new AdministrationEndpoint("/api/dev/token/**", DcpAuthorities.DCP_HOLDER_ADMIN));
 
