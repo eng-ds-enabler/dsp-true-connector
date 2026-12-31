@@ -22,6 +22,11 @@ tags:
   DSpaceVersionController:
     name: DSpace Version
     description: Retrieve the connector's Dataspace Protocol version information.
+  DcpCapabilitiesController:
+    name: DCP Capabilities
+    description: >-
+      Expose runtime Decentralized Claims Protocol (DCP) capability discovery for the admin UI,
+      reporting whether DCP and the embedded Holder management surface are enabled.
 
 operations:
   getUserById:
@@ -92,3 +97,10 @@ operations:
   getVersion:
     summary: Get DSpace version
     description: Return the Dataspace Protocol version supported by this connector.
+
+  getDcpStatus:
+    summary: Get DCP runtime capabilities
+    description: >-
+      Return whether DCP and the embedded DCP Holder management surface are enabled at runtime,
+      along with the configured default issuer DID when active. Accessible to ROLE_ADMIN and
+      ROLE_SUPER_ADMIN regardless of whether DCP is enabled.

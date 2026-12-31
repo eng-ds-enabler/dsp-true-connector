@@ -11,11 +11,6 @@ on:
       - 'dcp/dcp-issuer/**'
       - 'dcp/dcp-common/**'
       - '.github/workflows/dcp-issuer-ui.yml'
-  pull_request:
-    paths:
-      - 'dcp/dcp-issuer/**'
-      - 'dcp/dcp-common/**'
-      - '.github/workflows/dcp-issuer-ui.yml'
   workflow_dispatch:
 
 permissions:

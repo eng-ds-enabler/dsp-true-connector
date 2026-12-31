@@ -4,13 +4,17 @@ import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
 import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.participant.ParticipantContext;
+import it.eng.dcp.common.model.CredentialStatus;
 import it.eng.dcp.common.model.DidDocument;
 import it.eng.dcp.common.model.IssuerMetadata;
 import it.eng.dcp.common.model.ServiceEntry;
+import it.eng.dcp.common.service.IssuerTrustService;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.did.DidResolverService;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
 import it.eng.dcp.holder.exception.IssuerServiceNotFoundException;
+import it.eng.dcp.holder.model.CredentialStatusRecord;
+import it.eng.dcp.holder.repository.CredentialStatusRepository;
 import it.eng.dcp.holder.service.CredentialIssuanceClient;
 import okhttp3.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +61,12 @@ class CredentialIssuanceClientTest {
 
     @Mock
     private DcpAuditEventPublisher auditPublisher;
+
+    @Mock
+    private CredentialStatusRepository statusRepository;
+
+    @Mock
+    private IssuerTrustService issuerTrustService;
 
     @InjectMocks
     private CredentialIssuanceClient client;
@@ -273,11 +283,13 @@ class CredentialIssuanceClientTest {
     @DisplayName("requestCredential returns Location header when issuer returns 201 Created")
     @Test
     void requestCredential_ReturnsLocation_On201() throws Exception {
+        when(participant.id()).thenReturn("tenant-a");
         when(didResolverService.fetchDidDocumentCached(eq("did:web:issuer.example.com")))
                 .thenReturn(didDocumentWith("IssuerService", "https://issuer.example.com"));
         when(tokenService.createAndSignToken(any(), any(), any())).thenReturn("mock-token");
         when(tokenService.createAccessTokenWithScopes("did:web:issuer.example.com", participant))
                 .thenReturn("holder-access-token");
+        when(statusRepository.save(any(CredentialStatusRecord.class))).thenAnswer(inv -> inv.getArgument(0));
         when(restClient.executeCall(any(Request.class))).thenReturn(
                 new Response.Builder()
                         .request(new Request.Builder().url("https://issuer.example.com/credentials").build())
@@ -522,5 +534,104 @@ class CredentialIssuanceClientTest {
     void discoverIssuerServiceForDid_Throws_WhenDidBlank() {
         assertThrows(IllegalArgumentException.class, () -> client.discoverIssuerService(null));
         assertThrows(IllegalArgumentException.class, () -> client.discoverIssuerService(" "));
+    }
+
+    // ── submitCredentialRequest & getDefaultIssuerDid ─────────────────────────
+
+    @DisplayName("submitCredentialRequest persists PENDING CredentialStatusRecord using default issuer when issuerDid is null")
+    @Test
+    void submitCredentialRequest_persistsPendingRecord_withDefaultIssuer() throws Exception {
+        when(participant.id()).thenReturn("tenant-a");
+        when(didResolverService.fetchDidDocumentCached(eq("did:web:issuer.example.com")))
+                .thenReturn(didDocumentWith("IssuerService", "https://issuer.example.com"));
+        when(tokenService.createAccessTokenWithScopes("did:web:issuer.example.com", participant))
+                .thenReturn("holder-access-token");
+        when(tokenService.createAndSignToken("did:web:issuer.example.com", "holder-access-token", participant))
+                .thenReturn("mock-token");
+        when(statusRepository.save(any(CredentialStatusRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(restClient.executeCall(any(Request.class))).thenReturn(
+                new Response.Builder()
+                        .request(new Request.Builder().url("https://issuer.example.com/credentials").build())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(HttpStatus.CREATED.value())
+                        .message("Created")
+                        .addHeader(HttpHeaders.LOCATION, "https://issuer.example.com/requests/req-42")
+                        .body(ResponseBody.create("", MediaType.parse("application/json")))
+                        .build());
+
+        CredentialStatusRecord saved = client.submitCredentialRequest(List.of("cred-1", "cred-2"), null, participant);
+
+        assertEquals("tenant-a", saved.getParticipantContextId());
+        assertNotNull(saved.getRequestId());
+        assertNotNull(saved.getHolderPid());
+        assertEquals("did:web:issuer.example.com", saved.getIssuerDid());
+        assertEquals(List.of("cred-1", "cred-2"), saved.getCredentialIds());
+        assertEquals("https://issuer.example.com/requests/req-42", saved.getStatusUrl());
+        assertEquals(CredentialStatus.PENDING, saved.getStatus());
+        assertEquals("Awaiting issuer approval", saved.getStatusDescription());
+        verify(statusRepository).save(any(CredentialStatusRecord.class));
+    }
+
+    @DisplayName("submitCredentialRequest allows trusted issuerDid override")
+    @Test
+    void submitCredentialRequest_allowsTrustedIssuerOverride() throws Exception {
+        String otherIssuer = "did:web:other-issuer.example.com";
+        when(participant.id()).thenReturn("tenant-a");
+        when(issuerTrustService.isTrustedIssuer(otherIssuer)).thenReturn(true);
+        when(didResolverService.fetchDidDocumentCached(eq(otherIssuer)))
+                .thenReturn(didDocumentWith("IssuerService", "https://other-issuer.example.com"));
+        when(tokenService.createAccessTokenWithScopes(otherIssuer, participant))
+                .thenReturn("holder-access-token");
+        when(tokenService.createAndSignToken(otherIssuer, "holder-access-token", participant))
+                .thenReturn("mock-token");
+        when(statusRepository.save(any(CredentialStatusRecord.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(restClient.executeCall(any(Request.class))).thenReturn(
+                new Response.Builder()
+                        .request(new Request.Builder().url("https://other-issuer.example.com/credentials").build())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(HttpStatus.CREATED.value())
+                        .message("Created")
+                        .addHeader(HttpHeaders.LOCATION, "https://other-issuer.example.com/requests/req-99")
+                        .body(ResponseBody.create("", MediaType.parse("application/json")))
+                        .build());
+
+        CredentialStatusRecord saved = client.submitCredentialRequest(List.of("cred-1"), otherIssuer, participant);
+
+        assertEquals(otherIssuer, saved.getIssuerDid());
+        assertEquals("https://other-issuer.example.com/requests/req-99", saved.getStatusUrl());
+    }
+
+    @DisplayName("submitCredentialRequest rejects untrusted issuerDid before resolving DID document")
+    @Test
+    void submitCredentialRequest_rejectsUntrustedIssuer_beforeDidResolution() throws Exception {
+        String untrustedIssuer = "did:web:untrusted.example.com";
+        when(issuerTrustService.isTrustedIssuer(untrustedIssuer)).thenReturn(false);
+
+        assertThrows(SecurityException.class,
+                () -> client.submitCredentialRequest(List.of("cred-1"), untrustedIssuer, participant));
+
+        verify(didResolverService, never()).fetchDidDocumentCached(any());
+        verify(statusRepository, never()).save(any());
+    }
+
+    @DisplayName("submitCredentialRequest rejects non-did:web issuerDid override")
+    @Test
+    void submitCredentialRequest_rejectsMalformedIssuerDid() throws Exception {
+        assertThrows(IllegalArgumentException.class,
+                () -> client.submitCredentialRequest(List.of("cred-1"), "https://not-a-did.example.com", participant));
+
+        verify(didResolverService, never()).fetchDidDocumentCached(any());
+    }
+
+    @DisplayName("getDefaultIssuerDid returns present Optional when configured and empty when blank")
+    @Test
+    void getDefaultIssuerDid_returnsConfiguredOrEmpty() {
+        assertEquals("did:web:issuer.example.com", client.getDefaultIssuerDid().orElseThrow());
+
+        ReflectionTestUtils.setField(client, "issuerDid", "   ");
+        assertTrue(client.getDefaultIssuerDid().isEmpty());
+
+        ReflectionTestUtils.setField(client, "issuerDid", null);
+        assertTrue(client.getDefaultIssuerDid().isEmpty());
     }
 }

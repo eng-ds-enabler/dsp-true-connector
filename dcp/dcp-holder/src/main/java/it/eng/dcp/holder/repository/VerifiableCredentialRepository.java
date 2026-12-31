@@ -5,6 +5,7 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 public interface VerifiableCredentialRepository extends MongoRepository<VerifiableCredential, String> {
 
@@ -29,5 +30,32 @@ public interface VerifiableCredentialRepository extends MongoRepository<Verifiab
      */
     List<VerifiableCredential> findByParticipantContextIdAndHolderDidInAndIdIn(
             String participantContextId, Collection<String> holderDids, List<String> ids);
+
+    /**
+     * Finds all credentials owned by a participant ordered newest first.
+     *
+     * @param participantContextId the owning participant
+     * @return credentials ordered by issuance date descending
+     */
+    List<VerifiableCredential> findByParticipantContextIdOrderByIssuanceDateDesc(String participantContextId);
+
+    /**
+     * Finds credentials of a given type owned by a participant ordered newest first.
+     *
+     * @param participantContextId the owning participant
+     * @param credentialType the credential type to filter by
+     * @return matching credentials ordered by issuance date descending
+     */
+    List<VerifiableCredential> findByParticipantContextIdAndCredentialTypeOrderByIssuanceDateDesc(
+            String participantContextId, String credentialType);
+
+    /**
+     * Finds a single credential by ID scoped to its owning participant.
+     *
+     * @param participantContextId the owning participant
+     * @param id the credential ID
+     * @return matching credential if owned by the participant
+     */
+    Optional<VerifiableCredential> findByParticipantContextIdAndId(String participantContextId, String id);
 
 }

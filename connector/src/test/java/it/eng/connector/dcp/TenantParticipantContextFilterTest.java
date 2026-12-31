@@ -105,11 +105,11 @@ class TenantParticipantContextFilterTest {
     @Test
     @DisplayName("a Holder administration request preserves the tenant set by API authentication")
     void holderAdministrationRequestPreservesAuthenticatedTenantContext() throws Exception {
-        request = new MockHttpServletRequest("GET", "/api/did");
+        request = new MockHttpServletRequest("GET", "/api/v1/dcp/did");
         filter = new TenantParticipantContextFilter(
                 new TenantParticipantContextResolver(
                         new PathParticipantContextResolver(Set.of("dcp", "issuer"), Set.of()),
-                        List.of("/api/did/**")),
+                        List.of("/api/v1/dcp/**")),
                 provider);
         TenantContextHolder.setTenantId("tenant-a");
         AtomicReference<String> tenantDuringRequest = new AtomicReference<>();
@@ -129,7 +129,7 @@ class TenantParticipantContextFilterTest {
                 new TenantParticipantContextResolver(
                         new PathParticipantContextResolver(Set.of("dcp", "issuer"), Set.of()),
                         new PathParticipantContextResolver(Set.of("negotiations", "transfers"), Set.of()),
-                        List.of("/api/did/**")),
+                        List.of("/api/v1/dcp/**")),
                 provider);
         when(provider.findEnabled("tenant-a")).thenReturn(Optional.of(participant("tenant-a")));
         AtomicReference<String> tenantDuringRequest = new AtomicReference<>();

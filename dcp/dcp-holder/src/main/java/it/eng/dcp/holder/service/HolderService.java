@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -962,26 +963,55 @@ public class HolderService {
             if (requestId == null || requestId.isBlank()) requestId = msg.getIssuerPid();
             if (requestId == null || requestId.isBlank()) requestId = "req-" + UUID.randomUUID();
 
-            log.debug("Persisting credential status record: requestId={}, status={}, savedCount={}",
-                    requestId, status, savedCount);
+            Optional<CredentialStatusRecord> existing = Optional.empty();
+            if (msg.getHolderPid() != null && !msg.getHolderPid().isBlank()) {
+                existing = credentialStatusRepository.findByParticipantContextIdAndHolderPid(
+                        participantContextId, msg.getHolderPid());
+            }
+            if (existing.isEmpty() && msg.getRequestId() != null && !msg.getRequestId().isBlank()) {
+                existing = credentialStatusRepository.findByParticipantContextIdAndRequestId(
+                        participantContextId, msg.getRequestId());
+            }
 
+            String effectiveRequestId = existing.map(CredentialStatusRecord::getRequestId).orElse(requestId);
+            String effectiveIssuerPid = msg.getIssuerPid() != null
+                    ? msg.getIssuerPid()
+                    : existing.map(CredentialStatusRecord::getIssuerPid).orElse(null);
+            String effectiveHolderPid = msg.getHolderPid() != null
+                    ? msg.getHolderPid()
+                    : existing.map(CredentialStatusRecord::getHolderPid).orElse(null);
+
+            log.debug("Persisting credential status record: requestId={}, status={}, savedCount={}",
+                    effectiveRequestId, status, savedCount);
+
+            Instant now = Instant.now();
             CredentialStatusRecord.Builder builder = CredentialStatusRecord.Builder.newInstance()
                     .participantContextId(participantContextId)
-                    .requestId(requestId)
-                    .issuerPid(msg.getIssuerPid())
-                    .holderPid(msg.getHolderPid())
+                    .requestId(effectiveRequestId)
+                    .issuerPid(effectiveIssuerPid)
+                    .holderPid(effectiveHolderPid)
                     .status(status)
-                    .createdAt(Instant.now())
-                    .updatedAt(Instant.now());
+                    .createdAt(existing.map(CredentialStatusRecord::getCreatedAt).orElse(now))
+                    .updatedAt(now);
+
+            existing.ifPresent(record -> builder
+                    .id(record.getId())
+                    .issuerDid(record.getIssuerDid())
+                    .credentialIds(record.getCredentialIds())
+                    .credentialTypes(record.getCredentialTypes())
+                    .statusUrl(record.getStatusUrl()));
 
             if (status == CredentialStatus.ISSUED) {
-                builder.savedCount(savedCount);
+                builder.savedCount(savedCount)
+                        .statusDescription("Approved — " + savedCount + " credential(s) issued and stored");
             } else if (status == CredentialStatus.REJECTED) {
-                builder.rejectionReason(msg.getRejectionReason());
+                String reason = msg.getRejectionReason();
+                builder.rejectionReason(reason)
+                        .statusDescription(reason != null && !reason.isBlank() ? reason : "Rejected by issuer");
             }
 
             credentialStatusRepository.save(builder.build());
-            log.info("Credential status record saved: requestId={}, status={}", requestId, status);
+            log.info("Credential status record saved: requestId={}, status={}", effectiveRequestId, status);
         } catch (Exception e) {
             log.error("Failed to persist credential status record: {}", e.getMessage(), e);
         }

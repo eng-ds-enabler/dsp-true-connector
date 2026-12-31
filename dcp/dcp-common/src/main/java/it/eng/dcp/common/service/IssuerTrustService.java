@@ -1,5 +1,6 @@
 package it.eng.dcp.common.service;
 
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -46,6 +47,13 @@ public interface IssuerTrustService {
      * @return unmodifiable set of trusted issuer DIDs; empty if none configured
      */
     Set<String> getTrustedIssuers(String credentialType);
+
+    /**
+     * Returns all trusted issuers mapped to the credential types each issuer is trusted for.
+     *
+     * @return unmodifiable map of normalized issuer DID to unmodifiable set of credential types
+     */
+    Map<String, Set<String>> getAllTrustedIssuers();
 
     /**
      * Removes trust for an issuer DID for the given credential type.

@@ -49,10 +49,13 @@ class ZoneTokenMatrixIT extends ZoneTokenMatrixTestSupport {
     }
 
     @Test
-    @DisplayName("DCP holder administration endpoints accept connector admin roles")
+    @DisplayName("DCP status endpoint accepts SUPER_ADMIN while tenant-scoped holder endpoints reject SUPER_ADMIN")
     void dcpAdministrationEndpointUsesConnectorAdminRole() throws Exception {
+        mockMvc.perform(get("/api/v1/dcp/status")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(superAdminAccessToken())))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/dcp/zone-matrix-probe")
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(superAdminAccessToken())))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isForbidden());
     }
 }

@@ -36,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @TestPropertySource(properties = {
         "application.auth.dcp.enabled=false",
+        "dcp.holder.enabled=true",
         "dcp.connector-did=did:web:localhost%3A8080:dcp-disabled",
         "dcp.keystore.path=src/main/resources/eckey.p12"
 })

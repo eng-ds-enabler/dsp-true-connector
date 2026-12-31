@@ -33,9 +33,11 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -530,6 +532,101 @@ class HolderServiceTest {
         assertEquals(participant.id(), captor.getValue().getParticipantContextId());
         assertEquals("issuerPid", captor.getValue().getIssuerPid());
         assertNull(captor.getValue().getRejectionReason());
+        assertEquals("Rejected by issuer", captor.getValue().getStatusDescription());
+    }
+
+    @Test
+    @DisplayName("processIssuedCredentials updates existing PENDING status record in place when holderPid matches")
+    void processIssuedCredentials_updatesExistingPendingRecordInPlace() {
+        when(issuerTrustService.isTrusted(anyString(), anyString())).thenReturn(true);
+        Instant originalCreatedAt = Instant.now().minusSeconds(120);
+        CredentialStatusRecord existing = CredentialStatusRecord.Builder.newInstance()
+                .id("rec-pending-1")
+                .participantContextId(participant.id())
+                .requestId("req-orig-1")
+                .holderPid("holder-pid-1")
+                .issuerDid("did:example:issuer")
+                .credentialIds(List.of("cred-obj-1"))
+                .credentialTypes(List.of("MembershipCredential"))
+                .statusUrl("https://issuer.example.com/requests/req-orig-1")
+                .status(CredentialStatus.PENDING)
+                .statusDescription("Awaiting issuer approval")
+                .createdAt(originalCreatedAt)
+                .build();
+        when(credentialStatusRepository.findByParticipantContextIdAndHolderPid(participant.id(), "holder-pid-1"))
+                .thenReturn(Optional.of(existing));
+
+        String vcJwt = buildMinimalVcJwt("did:example:issuer", "did:example:holder", "MembershipCredential");
+        CredentialMessage msg = CredentialMessage.Builder.newInstance()
+                .status("ISSUED")
+                .issuerPid("issuer-pid-9")
+                .holderPid("holder-pid-1")
+                .credentials(List.of(CredentialMessage.CredentialContainer.Builder.newInstance()
+                        .credentialType("MembershipCredential")
+                        .format("jwt")
+                        .payload(vcJwt)
+                        .build()))
+                .build();
+
+        holderService.processIssuedCredentials(msg, "did:example:issuer", participant);
+
+        ArgumentCaptor<CredentialStatusRecord> captor = ArgumentCaptor.forClass(CredentialStatusRecord.class);
+        verify(credentialStatusRepository).save(captor.capture());
+        CredentialStatusRecord updated = captor.getValue();
+        assertEquals("rec-pending-1", updated.getId());
+        assertEquals("req-orig-1", updated.getRequestId());
+        assertEquals("did:example:issuer", updated.getIssuerDid());
+        assertEquals(List.of("cred-obj-1"), updated.getCredentialIds());
+        assertEquals(List.of("MembershipCredential"), updated.getCredentialTypes());
+        assertEquals("https://issuer.example.com/requests/req-orig-1", updated.getStatusUrl());
+        assertEquals(originalCreatedAt, updated.getCreatedAt());
+        assertEquals(CredentialStatus.ISSUED, updated.getStatus());
+        assertEquals("issuer-pid-9", updated.getIssuerPid());
+        assertEquals(1, updated.getSavedCount());
+        assertEquals("Approved — 1 credential(s) issued and stored", updated.getStatusDescription());
+    }
+
+    @Test
+    @DisplayName("processRejectedCredentials updates existing PENDING status record in place when holderPid matches")
+    void processRejectedCredentials_updatesExistingPendingRecordInPlace() {
+        Instant originalCreatedAt = Instant.now().minusSeconds(120);
+        CredentialStatusRecord existing = CredentialStatusRecord.Builder.newInstance()
+                .id("rec-pending-2")
+                .participantContextId(participant.id())
+                .requestId("req-orig-2")
+                .holderPid("holder-pid-2")
+                .issuerDid("did:example:issuer")
+                .credentialIds(List.of("cred-obj-2"))
+                .statusUrl("https://issuer.example.com/requests/req-orig-2")
+                .status(CredentialStatus.PENDING)
+                .statusDescription("Awaiting issuer approval")
+                .createdAt(originalCreatedAt)
+                .build();
+        when(credentialStatusRepository.findByParticipantContextIdAndHolderPid(participant.id(), "holder-pid-2"))
+                .thenReturn(Optional.of(existing));
+
+        CredentialMessage msg = CredentialMessage.Builder.newInstance()
+                .status("REJECTED")
+                .issuerPid("issuer-pid-10")
+                .holderPid("holder-pid-2")
+                .rejectionReason("Missing compliance proof")
+                .build();
+
+        holderService.processRejectedCredentials(msg, participant);
+
+        ArgumentCaptor<CredentialStatusRecord> captor = ArgumentCaptor.forClass(CredentialStatusRecord.class);
+        verify(credentialStatusRepository).save(captor.capture());
+        CredentialStatusRecord updated = captor.getValue();
+        assertEquals("rec-pending-2", updated.getId());
+        assertEquals("req-orig-2", updated.getRequestId());
+        assertEquals("did:example:issuer", updated.getIssuerDid());
+        assertEquals(List.of("cred-obj-2"), updated.getCredentialIds());
+        assertEquals("https://issuer.example.com/requests/req-orig-2", updated.getStatusUrl());
+        assertEquals(originalCreatedAt, updated.getCreatedAt());
+        assertEquals(CredentialStatus.REJECTED, updated.getStatus());
+        assertEquals("issuer-pid-10", updated.getIssuerPid());
+        assertEquals("Missing compliance proof", updated.getRejectionReason());
+        assertEquals("Missing compliance proof", updated.getStatusDescription());
     }
 
     @Test
