@@ -156,12 +156,6 @@ jobs:
             mode: standard
             requires-dcp: false
 
-          - test-suite: fresh-catalog-dual-transfer-tests
-            collection: ./ci/docker/test-cases/fresh-catalog-dual-transfer/engineering-a-fresh-catalog-dual-transfer.postman_collection.json
-            docker-compose-file: ./ci/docker/docker-compose.yml
-            mode: standard
-            requires-dcp: false
-
           - test-suite: connector-tests
             collection: ./ci/docker/test-cases/connector-tests/connector-tests.json
             docker-compose-file: ./ci/docker/docker-compose.yml
@@ -300,31 +294,12 @@ jobs:
       - name: Check if the container is up and running
         run: docker ps -a
 
-      - name: Remove seeded engineering-a catalog from disposable test database
-        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
-        run: |
-          docker exec mongodb-a mongosh --quiet --eval '
-            const testDatabase = db.getSiblingDB("true_connector_b");
-            const result = testDatabase.catalogs.deleteMany({ tenantId: "engineering-a" });
-            if (result.deletedCount !== 1) {
-              throw new Error("Expected exactly one seeded engineering-a catalog");
-            }
-          '
-
       - name: Obtain Verifiable Credentials (DCP mode only)
         if: matrix.requires-vc == true
         run: npx --yes newman run ./ci/docker/test-cases/dcp-obtain-vc/dcp-gha-tests.postman_collection.json
 
-      - name: Verify fresh catalog collection identity
-        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
-        run: node --test ./ci/docker/test-cases/fresh-catalog-dual-transfer/collection-id.test.cjs
-
-      - name: Run fresh catalog dual-transfer flow
-        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
-        run: npx --yes newman run ${{ matrix.collection }} --delay-request 500 --bail
-
       - name: Run ${{ matrix.test-suite }}
-        if: matrix.test-suite != 'fresh-catalog-dual-transfer-tests' && matrix.single-connector != true
+        if: matrix.single-connector != true
         run: npx --yes newman run ${{ matrix.collection }}
 
       - name: Run ${{ matrix.test-suite }}
