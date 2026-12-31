@@ -186,6 +186,32 @@ class KeyMetadataServiceTest {
     }
 
     @Test
+    @DisplayName("listKeys returns participant keys ordered newest first")
+    void listKeys_returnsKeysOrderedNewestFirst() {
+        KeyMetadata newest = KeyMetadata.Builder.newInstance()
+                .participantContextId("tenant-a")
+                .alias("key-2")
+                .createdAt(Instant.now())
+                .active(true)
+                .archived(false)
+                .build();
+        KeyMetadata older = KeyMetadata.Builder.newInstance()
+                .participantContextId("tenant-a")
+                .alias("key-1")
+                .createdAt(Instant.now().minusSeconds(3600))
+                .active(false)
+                .archived(true)
+                .build();
+        List<KeyMetadata> expected = List.of(newest, older);
+        when(repository.findByParticipantContextIdOrderByCreatedAtDesc("tenant-a")).thenReturn(expected);
+
+        List<KeyMetadata> result = service.listKeys("tenant-a");
+
+        assertEquals(expected, result);
+        verify(repository).findByParticipantContextIdOrderByCreatedAtDesc("tenant-a");
+    }
+
+    @Test
     @DisplayName("KeyMetadata.Builder throws when participantContextId is not set")
     void builder_requiresParticipantContextId() {
         assertThrows(jakarta.validation.ValidationException.class,

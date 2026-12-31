@@ -106,6 +106,16 @@ public class KeyMetadataService {
     }
 
     /**
+     * Lists all signing key metadata records for a participant context ordered newest first.
+     *
+     * @param participantContextId the owning participant context identifier
+     * @return list of key metadata ordered by creation time descending
+     */
+    public List<KeyMetadata> listKeys(String participantContextId) {
+        return repository.findByParticipantContextIdOrderByCreatedAtDesc(participantContextId);
+    }
+
+    /**
      * Retrieves the keys that were retired within the given grace period, for the given participant context.
      *
      * @param participantContextId the owning participant context identifier
