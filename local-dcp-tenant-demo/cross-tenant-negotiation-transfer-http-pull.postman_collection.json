@@ -2,10 +2,593 @@
   "info": {
     "_postman_id": "a7cd3ac6-4f69-4a43-9783-e1bb5152e13f",
     "name": "Local Cross-Tenant Negotiation and HTTP-PULL",
-    "description": "Repeatable test for previously issued tenant credentials. After admin and DCP token setup, the first DCP protocol request fetches EngineeringB catalog, then EngineeringA negotiates with EngineeringB and transfers the provider employee file.",
+    "description": "First runs OrganizationCredential trust-rejection checks in both directions, then uses previously issued MembershipCredentials for the successful EngineeringA-to-EngineeringB HTTP-PULL transfer.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
+    {
+      "name": "OrganizationCredential trust rejection checks",
+      "item": [
+        {
+          "name": "EngineeringA - Login tenant admin for credential checks",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@mail.com\",\n  \"password\": \"password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{connectorBaseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA admin login succeeds for credential checks', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('adminTokenEngineeringA', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringB - Login tenant admin for credential checks",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin-b@mail.com\",\n  \"password\": \"password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{connectorBaseUrl}}/api/v1/auth/login"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB admin login succeeds for credential checks', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('adminTokenEngineeringB', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringA - Generate Holder token for OrganizationCredential issuance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminTokenEngineeringA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "audience",
+                  "value": "{{issuerDid}}",
+                  "type": "text"
+                },
+                {
+                  "key": "bearer_access_scope",
+                  "value": "OrganizationCredential",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{connectorBaseUrl}}/api/dev/token/generate/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA issuer Holder token is returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('issuerHolderTokenEngineeringA', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringA - Request OrganizationCredential",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{issuerHolderTokenEngineeringA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"@context\": [\"https://w3id.org/dspace-dcp/v1.0/dcp.jsonld\"],\n  \"type\": \"CredentialRequestMessage\",\n  \"holderPid\": \"holder-{{$guid}}\",\n  \"requestId\": \"req-{{$guid}}\",\n  \"credentials\": [\n    {\n      \"id\": \"{{organizationCredentialId}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{issuerBaseUrl}}/issuer/credentials"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA OrganizationCredential request is created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var location = pm.response.headers.get('Location');",
+                  "    pm.expect(location, 'Location header').to.be.a('string').and.not.empty;",
+                  "    var requestId = decodeURIComponent(location.split('?')[0].split('/').filter(Boolean).pop());",
+                  "    pm.collectionVariables.set('organizationRequestIdEngineeringA', requestId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringA - Attempt to deliver OrganizationCredential rejected by holder",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{issuerAdminUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{issuerAdminPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{issuerBaseUrl}}/api/issuer/requests/{{organizationRequestIdEngineeringA}}/approve"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA holder rejects the untrusted OrganizationCredential', function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringB - Generate Holder token for OrganizationCredential issuance",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminTokenEngineeringB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "audience",
+                  "value": "{{issuerDid}}",
+                  "type": "text"
+                },
+                {
+                  "key": "bearer_access_scope",
+                  "value": "OrganizationCredential",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{connectorBaseUrl}}/api/dev/token/generate/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB issuer Holder token is returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('issuerHolderTokenEngineeringB', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringB - Request OrganizationCredential",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{issuerHolderTokenEngineeringB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"@context\": [\"https://w3id.org/dspace-dcp/v1.0/dcp.jsonld\"],\n  \"type\": \"CredentialRequestMessage\",\n  \"holderPid\": \"holder-{{$guid}}\",\n  \"requestId\": \"req-{{$guid}}\",\n  \"credentials\": [\n    {\n      \"id\": \"{{organizationCredentialId}}\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{issuerBaseUrl}}/issuer/credentials"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB OrganizationCredential request is created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    var location = pm.response.headers.get('Location');",
+                  "    pm.expect(location, 'Location header').to.be.a('string').and.not.empty;",
+                  "    var requestId = decodeURIComponent(location.split('?')[0].split('/').filter(Boolean).pop());",
+                  "    pm.collectionVariables.set('organizationRequestIdEngineeringB', requestId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "EngineeringB - Attempt to deliver OrganizationCredential rejected by holder",
+          "request": {
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{issuerAdminUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{issuerAdminPassword}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{issuerBaseUrl}}/api/issuer/requests/{{organizationRequestIdEngineeringB}}/approve"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB holder rejects the untrusted OrganizationCredential', function () {",
+                  "    pm.response.to.have.status(500);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Generate EngineeringA token for OrganizationCredential presentation to EngineeringB",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminTokenEngineeringA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "audience",
+                  "value": "{{providerDid}}",
+                  "type": "text"
+                },
+                {
+                  "key": "bearer_access_scope",
+                  "value": "org.eclipse.dspace.dcp.vc.type:OrganizationCredential",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{connectorBaseUrl}}/api/dev/token/generate/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA OrganizationCredential token for EngineeringB is returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('untrustedCredentialTokenEngineeringA', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Reject EngineeringA catalog request at EngineeringB for untrusted OrganizationCredential",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{untrustedCredentialTokenEngineeringA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"@context\": [\"https://w3id.org/dspace/2025/1/context.jsonld\"],\n  \"@type\": \"CatalogRequestMessage\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{connectorBaseUrl}}/engineering-b/catalog/request"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB denies EngineeringA when no trusted credential is presented', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Generate EngineeringB token for OrganizationCredential presentation to EngineeringA",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminTokenEngineeringB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                },
+                {
+                  "key": "audience",
+                  "value": "{{consumerDid}}",
+                  "type": "text"
+                },
+                {
+                  "key": "bearer_access_scope",
+                  "value": "org.eclipse.dspace.dcp.vc.type:OrganizationCredential",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{connectorBaseUrl}}/api/dev/token/generate/token"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringB OrganizationCredential token for EngineeringA is returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.collectionVariables.set('untrustedCredentialTokenEngineeringB', pm.response.json().access_token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "Reject EngineeringB catalog request at EngineeringA for untrusted OrganizationCredential",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{untrustedCredentialTokenEngineeringB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"@context\": [\"https://w3id.org/dspace/2025/1/context.jsonld\"],\n  \"@type\": \"CatalogRequestMessage\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{connectorBaseUrl}}/engineering-a/catalog/request"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('EngineeringA denies EngineeringB when no trusted credential is presented', function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
     {
       "name": "EngineeringA consumer to EngineeringB provider",
       "item": [
@@ -288,7 +871,7 @@
                   "    pm.collectionVariables.unset('negotiationPollAttempts');",
                   "} else if (attempts < 60) {",
                   "    pm.collectionVariables.set('negotiationPollAttempts', String(attempts));",
-                  "    pm.execution.setNextRequest('Wait for EngineeringA negotiation to finalize');",
+                  "    setTimeout(function () { pm.execution.setNextRequest('Wait for EngineeringA negotiation to finalize'); }, 10);",
                   "} else {",
                   "    pm.test('Negotiation reaches FINALIZED within 60 polls', function () {",
                   "        pm.expect(state).to.eql('FINALIZED');",
@@ -344,7 +927,7 @@
                   "    pm.collectionVariables.unset('transferInitPollAttempts');",
                   "} else if (attempts < 60) {",
                   "    pm.collectionVariables.set('transferInitPollAttempts', String(attempts));",
-                  "    pm.execution.setNextRequest('Wait for initialized EngineeringA transfer process');",
+                  "    setTimeout(function () { pm.execution.setNextRequest('Wait for initialized EngineeringA transfer process'); }, 10);",
                   "} else {",
                   "    pm.test('Transfer process is initialized within 60 polls', function () {",
                   "        pm.expect(processes.length).to.be.greaterThan(0);",
@@ -440,7 +1023,7 @@
                   "    pm.collectionVariables.unset('transferPollAttempts');",
                   "} else if (attempts < 60) {",
                   "    pm.collectionVariables.set('transferPollAttempts', String(attempts));",
-                  "    pm.execution.setNextRequest('Wait for EngineeringA transfer to complete');",
+                  "    setTimeout(function () { pm.execution.setNextRequest('Wait for EngineeringA transfer to complete'); }, 10);",
                   "} else {",
                   "    pm.test('Transfer reaches COMPLETED within 60 polls', function () {",
                   "        pm.expect(state).to.eql('COMPLETED');",
@@ -581,6 +1164,54 @@
     {
       "key": "providerDid",
       "value": "did:web:172.17.0.1%3A8080:engineering-b"
+    },
+    {
+      "key": "consumerDid",
+      "value": "did:web:172.17.0.1%3A8080:engineering-a"
+    },
+    {
+      "key": "issuerBaseUrl",
+      "value": "http://localhost:8084"
+    },
+    {
+      "key": "issuerDid",
+      "value": "did:web:dcp-issuer%3A8084:issuer"
+    },
+    {
+      "key": "organizationCredentialId",
+      "value": "urn:uuid:7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    },
+    {
+      "key": "issuerAdminUsername",
+      "value": "issuer-admin"
+    },
+    {
+      "key": "issuerAdminPassword",
+      "value": "issuer-admin-ci-password"
+    },
+    {
+      "key": "issuerHolderTokenEngineeringA",
+      "value": ""
+    },
+    {
+      "key": "issuerHolderTokenEngineeringB",
+      "value": ""
+    },
+    {
+      "key": "organizationRequestIdEngineeringA",
+      "value": ""
+    },
+    {
+      "key": "organizationRequestIdEngineeringB",
+      "value": ""
+    },
+    {
+      "key": "untrustedCredentialTokenEngineeringA",
+      "value": ""
+    },
+    {
+      "key": "untrustedCredentialTokenEngineeringB",
+      "value": ""
     },
     {
       "key": "providerProtocolEndpoint",

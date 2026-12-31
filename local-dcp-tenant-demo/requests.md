@@ -7,6 +7,37 @@
 | 3 | Diagnose the UI redirect on port 4200 | Done | Current server response is 200; an earlier config returned a permanent redirect. |
 | 4 | Add a demo seed with EngineeringA and EngineeringB and Postman credential-request flows for both tenants | Done | `initial_data.json` includes tenant admins and EngineeringB's provider catalog/artifact. Credential issuance is separate from the repeatable catalog, negotiation, and HTTP-PULL test. The latest repeatable Newman run passed 12 requests with no failures. |
 
+## Fresh EngineeringA publish and dual-transfer run
+
+`fresh-engineering-a-publish-and-transfer.postman_collection.json` creates a
+new EngineeringA catalog, data service, PULL and PUSH distributions, dataset,
+and artifact from `fresh-engineering-a-transfer-artifact.json`. It generates
+UUID identifiers, checks each API resource ID is absent before creating it,
+and compares the uploaded artifact ID with the pre-run artifact snapshot.
+
+The collection issues a fresh `MembershipCredential` to both EngineeringA and
+EngineeringB, so neither side relies on a pre-existing credential when
+authenticating negotiation callbacks. It discovers the issuer-supported
+credential ID from metadata, then runs separate negotiations and transfers for
+HTTP-PULL and HTTP-PUSH using the new EngineeringA dataset. It uses the seeded
+tenant accounts and issuer service for authentication, but does not reuse
+seeded catalogs, datasets, artifacts, or credentials.
+
+This collection requires the clean demo seed, where EngineeringA has no
+catalog. It stops before writing if EngineeringA already has one rather than
+reusing or modifying it. The created data, credential, and transfers are left
+in place; restore a clean seed before another run.
+
+```bash
+cd local-dcp-tenant-demo
+docker compose -f docker-compose-dcp.yml up -d --wait
+newman run fresh-engineering-a-publish-and-transfer.postman_collection.json --delay-request 1000 --bail
+```
+
+The collection's `dcpHost` variable defaults to `172.17.0.1`. If you override
+`DCP_HOST`, update that variable and both tenant participant DIDs in
+`initial_data.json`.
+
 ## One-time credential issuance
 
 Run `dcp-credential-issuance.postman_collection.json` once after loading the
@@ -25,16 +56,35 @@ cd local-dcp-tenant-demo
 newman run dcp-credential-issuance.postman_collection.json --delay-request 1000
 ```
 
-## Repeatable negotiation and transfer test
+## Repeatable negotiation and transfer tests
+
 
 After both tenant credentials have been issued, run
-`cross-tenant-negotiation-transfer.postman_collection.json` as often as needed.
-It logs in both tenant admins, generates a fresh EngineeringA Holder token,
-fetches EngineeringB's catalog, then uses the returned dataset, Offer, and
-DataService endpoint to negotiate and transfer. It does not request or issue
-credentials. The Catalog request is the first DSP protocol request on each run.
+`cross-tenant-negotiation-transfer-http-pull.postman_collection.json` or
+`cross-tenant-negotiation-transfer-http-push.postman_collection.json` as often
+as needed. Each collection starts with an `OrganizationCredential trust
+rejection checks` folder. It logs in both admins, issues a new
+`OrganizationCredential` for each tenant, and verifies that both holders reject
+delivery from the issuer (the approval requests return HTTP 500 because neither
+connector trusts this credential type). It then verifies that EngineeringA
+cannot fetch EngineeringB's catalog and EngineeringB cannot fetch
+EngineeringA's catalog with the rejected credential (both requests return
+HTTP 401 because the protocol authentication handler maps the empty
+presentation to an unauthorized response). Run that folder alone with:
 
-The collection executes these requests in order:
+```bash
+newman run cross-tenant-negotiation-transfer-http-pull.postman_collection.json \
+  --folder "OrganizationCredential trust rejection checks" --delay-request 1000
+```
+
+Replace the collection filename with the HTTP-PUSH collection to run the same
+checks there. After the rejection folder, the existing successful flow logs in
+the tenant admins, generates a fresh EngineeringA Holder token scoped to
+`MembershipCredential`, fetches EngineeringB's catalog, then uses the returned
+dataset, Offer, and DataService endpoint to negotiate and transfer. The
+successful flow still requires the MembershipCredentials issued above.
+
+The HTTP-PULL successful transfer folder executes these requests in order:
 
 | # | Request | Method and URL | Purpose |
 |---|---|---|---|
@@ -51,16 +101,32 @@ The collection executes these requests in order:
 | 11 | Get EngineeringA presigned artifact URL | `GET http://localhost:8080/api/v1/transfers/{transferProcessId}/view` | Gets the consumer bucket's presigned download URL. |
 | 12 | Download and verify EngineeringB employee artifact | `GET {presignedUrl}` | Downloads the employee JSON and verifies the `John Doe` payload. For Newman on WSL, maps the signed host to `localhost:9000` while preserving the signed `Host` header. |
 
+The HTTP-PUSH collection runs the same sequence and checks, but request 8 uses
+`HttpData-PUSH`. The provider pushes the artifact directly into the consumer's
+bucket using temporary, object-scoped credentials; the final request downloads
+the artifact from that bucket.
+
 With the demo services running, run:
 
 ```bash
 cd local-dcp-tenant-demo
 docker compose -f docker-compose-dcp.yml up -d --wait
-newman run cross-tenant-negotiation-transfer.postman_collection.json --delay-request 1000
+newman run cross-tenant-negotiation-transfer-http-pull.postman_collection.json --delay-request 1000
+```
+
+For HTTP-PUSH, run the matching collection instead:
+
+```bash
+cd local-dcp-tenant-demo
+docker compose -f docker-compose-dcp.yml up -d --wait
+newman run cross-tenant-negotiation-transfer-http-push.postman_collection.json --delay-request 1000
 ```
 
 The seed participant DIDs match the Compose default `DCP_HOST=172.17.0.1`. If
 you override `DCP_HOST`, update both tenant `participantId` values in
-`initial_data.json` and the repeatable collection's `providerDid` variable. The
-DataService endpoint is taken from the catalog response. Each repeatable run
-creates a new negotiation and transfer in the `true_connector_demo` database.
+`initial_data.json` and the `providerDid` and `consumerDid` variables in both
+cross-tenant collections. For the fresh-data collection, also update its
+`dcpHost` variable.
+The DataService endpoint is taken from the catalog response. Each run of the
+cross-tenant collections creates a new negotiation and transfer in the
+`true_connector_demo` database.

@@ -1,0 +1,179 @@
+services:
+  mongodb:
+    image: mongo:7.0.12
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb-data:/data/db
+      - mongodb-configdb:/data/configdb
+    networks:
+      - dcp-demo
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  s3storage:
+    image: rustfs/rustfs:1.0.0-rc.6
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+    networks:
+      - dcp-demo
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: unless-stopped
+
+  dcp-issuer:
+    image: ghcr.io/eng-ds-enabler/dcp-issuer:${IMAGE_TAG:-test}
+    ports:
+      - "8084:8084"
+    environment:
+      JAVA_OPTS: "-Xmx512m -Xms256m"
+      SPRING_APPLICATION_NAME: dcp-issuer
+      SERVER_PORT: "8084"
+      ISSUER_DID: did:web:dcp-issuer%3A8084:issuer
+      ISSUER_BASE_URL: http://dcp-issuer:8084
+      SPRING_DATA_MONGODB_HOST: mongodb
+      SPRING_DATA_MONGODB_PORT: "27017"
+      SPRING_DATA_MONGODB_DATABASE: issuer_db
+      DCP_KEYSTORE_PATH: /home/nobody/data/dcp/issuer-signing.p12
+      DCP_KEYSTORE_PASSWORD: password
+      DCP_KEYSTORE_ALIAS: dcp-issuer
+      DCP_HTTP_ALLOWED_INTERNAL_HOSTS: "connector-a,dcp-issuer,${DCP_HOST:-172.17.0.1}"
+      DCP_ADMIN_USERS_0_USERNAME: issuer-admin
+      DCP_ADMIN_USERS_0_PASSWORD: '{bcrypt}$$2a$$10$$167ztiZGzsFl.2yWHXl3r.pyRKiLIFgpx057eQYxdcnj38NugrxxO'
+      DCP_ADMIN_USERS_0_AUTHORITIES_0: DCP_ISSUER_ADMIN
+      SPRING_CONFIG_LOCATION: "optional:classpath:/,optional:file:/config/"
+    volumes:
+      - ./issuer/config:/config:ro
+      - ./issuer/cert:/cert:ro
+      - dcp-issuer-signing:/home/nobody/data/dcp
+    networks:
+      - dcp-demo
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  connector-a:
+    image: ghcr.io/eng-ds-enabler/dsp-true-connector:${IMAGE_TAG:-test}
+    ports:
+      - "8080:8080"
+    environment:
+      JDK_JAVA_OPTIONS: -Xmx1024m
+      BASE_URL: ${CONNECTOR_A_BASE_URL:-http://172.17.0.1:8080}
+      KEYSTORE_NAME: ${CONNECTOR_B_KEYSTORE_NAME:-connector-b.p12}
+      KEY_PASSWORD: ${CONNECTOR_B_KEY_PASSWORD:-password}
+      KEYSTORE_PASSWORD: ${CONNECTOR_B_KEYSTORE_PASSWORD:-password}
+      KEYSTORE_ALIAS: ${CONNECTOR_B_KEYSTORE_ALIAS:-connector-b}
+      TRUSTSTORE_NAME: ${TRUSTSTORE_NAME:-dsp-truststore.p12}
+      TRUSTSTORE_PASSWORD: ${TRUSTSTORE_PASSWORD:-password}
+      CONNECTOR_B_DCP_ENABLED: "true"
+      DCP_HOST: ${DCP_HOST:-172.17.0.1}
+      DCP_HTTP_ALLOWED_INTERNAL_HOSTS: "connector-a,connector-b,dcp-issuer,${DCP_HOST:-172.17.0.1}"
+      SPRING_DATA_MONGODB_HOST: mongodb
+      SPRING_DATA_MONGODB_PORT: "27017"
+      SPRING_DATA_MONGODB_DATABASE: true_connector_demo
+      S3_EXTERNALPRESIGNEDENDPOINT: ${S3_EXTERNAL_PRESIGNED_ENDPOINT:-http://172.17.0.1:9000}
+    volumes:
+      - ./connector_b_resources:/config:ro
+      - ./multitenant_dcp_resources/initial_data.json:/config/initial_data.json:ro
+      - ./tc_cert:/cert:ro
+      - dcp-signing-a:/home/nobody/data/dcp
+      - connector-log:/var/log/tc
+    networks:
+      - dcp-demo
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      s3storage:
+        condition: service_healthy
+      dcp-issuer:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  ui:
+    image: ghcr.io/eng-ds-enabler/dsp-true-connector-ui:develop
+    ports:
+      - "4200:80"
+    environment:
+      TC_ROOT_API_URL: ${CONNECTOR_UI_API_URL:-http://localhost:8080/api/v1}
+      AUTH_PROVIDER: INTERNAL
+    networks:
+      - dcp-demo
+    configs:
+      - source: ui-nginx
+        target: /etc/nginx/nginx.conf
+    depends_on:
+      connector-a:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  dcp-demo:
+    driver: bridge
+
+volumes:
+  mongodb-data:
+  mongodb-configdb:
+  rustfs-data:
+  dcp-issuer-signing:
+  dcp-signing-a:
+  connector-log:
+
+configs:
+  ui-nginx:
+    content: |
+      events {
+        worker_connections 1024;
+      }
+
+      http {
+        include /etc/nginx/mime.types;
+        client_max_body_size 0;
+
+        server {
+          listen 80;
+          server_name localhost;
+          root /usr/share/nginx/html/browser;
+          index index.html index.htm;
+
+          location / {
+            try_files $$uri $$uri/ /index.html;
+          }
+        }
+      }

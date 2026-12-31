@@ -208,7 +208,11 @@ For most deployments, path-variable routing is the recommended approach.
 
 ---
 
-## Example: Two-Connector Setup (Consumer + Provider)
+## Example: Two-Connector Setup (Optional; Consumer + Provider)
+
+Two connector instances are not required. A single instance can host both
+tenants and run cross-tenant negotiation and transfer through the
+tenant-prefixed protocol routes; see the FAQ and `CrossTenantTransferIT`.
 
 Assuming:
 - Provider runs on port `8090` with tenant `engineering-a`
@@ -259,4 +263,4 @@ A: Not in the current implementation. A user is associated with exactly one tena
 A: New requests for a disabled tenant are rejected (403). Existing, in-progress negotiations and transfers in the database are not automatically terminated.
 
 **Q: What happens if two tenants have a negotiation between them on the same connector instance?**  
-A: This is not the typical use case. The connector is designed for inter-connector communication. Two tenants on the same instance negotiating with each other is not supported in the current implementation.
+A: This is supported. One connector instance can host the provider and consumer tenants and complete contract negotiation and data transfer between them using tenant-prefixed protocol routes. `CrossTenantIsolationIT` verifies tenant data remains isolated, and `CrossTenantTransferIT` exercises a full automatic negotiation and HTTP-PULL transfer on one instance.

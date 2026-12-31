@@ -128,6 +128,16 @@ newman run test-cases/dataset-api-tests/dataset-api-tests.json
 newman run test-cases/negotiation-api-without-counteroffer-tests/negotiation-api-without-counteroffer-tests.json
 
 newman run test-cases/datatransfer-api-http-pull-tests/datatransfer-api-http-pull-tests.json
+
+# The fresh catalog suite creates its own catalog and runs both transfer formats.
+# Run it from the repository root so Newman can find its new artifact fixture.
+cd ../..
+# Only on this disposable local test stack: remove the seeded engineering-a catalog.
+# The collection refuses to run when any engineering-a catalog already exists.
+docker exec mongodb-a mongosh --quiet --eval 'db.getSiblingDB("true_connector_b").catalogs.deleteMany({ tenantId: "engineering-a" })'
+node --test ci/docker/test-cases/fresh-catalog-dual-transfer/collection-id.test.cjs
+npx --yes newman run ci/docker/test-cases/fresh-catalog-dual-transfer/engineering-a-fresh-catalog-dual-transfer.postman_collection.json --delay-request 500 --bail
+cd ci/docker
 ```
 
 ### Step 5: Cleanup

@@ -156,6 +156,12 @@ jobs:
             mode: standard
             requires-dcp: false
 
+          - test-suite: fresh-catalog-dual-transfer-tests
+            collection: ./ci/docker/test-cases/fresh-catalog-dual-transfer/engineering-a-fresh-catalog-dual-transfer.postman_collection.json
+            docker-compose-file: ./ci/docker/docker-compose.yml
+            mode: standard
+            requires-dcp: false
+
           - test-suite: connector-tests
             collection: ./ci/docker/test-cases/connector-tests/connector-tests.json
             docker-compose-file: ./ci/docker/docker-compose.yml
@@ -220,6 +226,20 @@ jobs:
             mode: dcp
             requires-dcp: true
 
+          - test-suite: multitenant-dcp-http-pull-tests
+            collection: ./ci/docker/test-cases/multitenant-dcp-transfer/cross-tenant-negotiation-transfer-http-pull-full-flow.postman_collection.json
+            docker-compose-file: ./ci/docker/docker-compose-dcp-multitenant.yml
+            mode: dcp-multitenant
+            requires-dcp: true
+            single-connector: true
+
+          - test-suite: multitenant-dcp-http-push-tests
+            collection: ./ci/docker/test-cases/multitenant-dcp-transfer/cross-tenant-negotiation-transfer-http-push-full-flow.postman_collection.json
+            docker-compose-file: ./ci/docker/docker-compose-dcp-multitenant.yml
+            mode: dcp-multitenant
+            requires-dcp: true
+            single-connector: true
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -236,19 +256,32 @@ jobs:
 
       - name: Wait for connectors to be healthy
         run: |
-          echo "Waiting for connector-a (port 8080) and connector-b (port 8090)..."
-          for i in $(seq 1 36); do
-            A=$(curl -sf http://localhost:8080/actuator/health -o /dev/null && echo ok || echo fail)
-            B=$(curl -sf http://localhost:8090/actuator/health -o /dev/null && echo ok || echo fail)
-            if [ "$A" = "ok" ] && [ "$B" = "ok" ]; then
-              echo "Both connectors healthy after $((i * 10)) seconds"
-              break
-            fi
-            echo "Attempt $i/36 — connector-a=$A connector-b=$B — waiting 10s..."
-            sleep 10
-          done
-          curl -sf http://localhost:8080/actuator/health || (echo "connector-a unhealthy" && docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env logs connector-a && exit 1)
-          curl -sf http://localhost:8090/actuator/health || (echo "connector-b unhealthy" && docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env logs connector-b && exit 1)
+          if [ "${{ matrix.single-connector }}" = "true" ]; then
+            echo "Waiting for connector-a (port 8080)..."
+            for i in $(seq 1 36); do
+              if curl -sf http://localhost:8080/actuator/health -o /dev/null; then
+                echo "connector-a healthy after $((i * 10)) seconds"
+                break
+              fi
+              echo "Attempt $i/36 — connector-a=fail — waiting 10s..."
+              sleep 10
+            done
+            curl -sf http://localhost:8080/actuator/health || (echo "connector-a unhealthy" && docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env logs connector-a && exit 1)
+          else
+            echo "Waiting for connector-a (port 8080) and connector-b (port 8090)..."
+            for i in $(seq 1 36); do
+              A=$(curl -sf http://localhost:8080/actuator/health -o /dev/null && echo ok || echo fail)
+              B=$(curl -sf http://localhost:8090/actuator/health -o /dev/null && echo ok || echo fail)
+              if [ "$A" = "ok" ] && [ "$B" = "ok" ]; then
+                echo "Both connectors healthy after $((i * 10)) seconds"
+                break
+              fi
+              echo "Attempt $i/36 — connector-a=$A connector-b=$B — waiting 10s..."
+              sleep 10
+            done
+            curl -sf http://localhost:8080/actuator/health || (echo "connector-a unhealthy" && docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env logs connector-a && exit 1)
+            curl -sf http://localhost:8090/actuator/health || (echo "connector-b unhealthy" && docker compose -f ${{ matrix.docker-compose-file }} --env-file ./ci/docker/.env logs connector-b && exit 1)
+          fi
 
       - name: Check DCP Issuer health
         if: matrix.requires-dcp == true
@@ -267,12 +300,36 @@ jobs:
       - name: Check if the container is up and running
         run: docker ps -a
 
+      - name: Remove seeded engineering-a catalog from disposable test database
+        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
+        run: |
+          docker exec mongodb-a mongosh --quiet --eval '
+            const testDatabase = db.getSiblingDB("true_connector_b");
+            const result = testDatabase.catalogs.deleteMany({ tenantId: "engineering-a" });
+            if (result.deletedCount !== 1) {
+              throw new Error("Expected exactly one seeded engineering-a catalog");
+            }
+          '
+
       - name: Obtain Verifiable Credentials (DCP mode only)
         if: matrix.requires-vc == true
         run: npx --yes newman run ./ci/docker/test-cases/dcp-obtain-vc/dcp-gha-tests.postman_collection.json
 
+      - name: Verify fresh catalog collection identity
+        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
+        run: node --test ./ci/docker/test-cases/fresh-catalog-dual-transfer/collection-id.test.cjs
+
+      - name: Run fresh catalog dual-transfer flow
+        if: matrix.test-suite == 'fresh-catalog-dual-transfer-tests'
+        run: npx --yes newman run ${{ matrix.collection }} --delay-request 500 --bail
+
       - name: Run ${{ matrix.test-suite }}
+        if: matrix.test-suite != 'fresh-catalog-dual-transfer-tests' && matrix.single-connector != true
         run: npx --yes newman run ${{ matrix.collection }}
+
+      - name: Run ${{ matrix.test-suite }}
+        if: matrix.single-connector == true
+        run: npx --yes newman run ${{ matrix.collection }} --delay-request 1000 --bail
 
       - name: Dump docker logs on failure
         if: failure()

@@ -111,20 +111,30 @@ attestations are stored as separate untagged manifests of other images.
 |---|--------------|--------|----------------|---------------|
 | 1 | `api-endpoints-tests` | standard | false | - |
 | 2 | `dataset-api-tests` | standard | false | - |
-| 3 | `connector-tests` | standard | false | - |
-| 4 | `negotiation-api-without-counteroffer-tests` | standard | false | - |
-| 5 | `negotiation-api-without-counteroffer-tests` | dcp | true | true |
-| 6 | `datatransfer-api-http-pull-tests` | standard | false | - |
-| 7 | `datatransfer-api-http-pull-tests` | dcp | true | true |
-| 8 | `datatransfer-api-http-push-tests` | standard | false | - |
-| 9 | `datatransfer-api-http-push-tests` | dcp | true | true |
-| 10 | `negotiation-api-with-counteroffer-tests` | standard | false | - |
-| 11 | `api-endpoints-tenant-tests` | standard | false | - |
-| 12 | `dcp-credential-issuance-tests` | dcp | true | - |
+| 3 | `fresh-catalog-dual-transfer-tests` | standard | false | - |
+| 4 | `connector-tests` | standard | false | - |
+| 5 | `negotiation-api-without-counteroffer-tests` | standard | false | - |
+| 6 | `negotiation-api-without-counteroffer-tests` | dcp | true | true |
+| 7 | `datatransfer-api-http-pull-tests` | standard | false | - |
+| 8 | `datatransfer-api-http-pull-tests` | dcp | true | true |
+| 9 | `datatransfer-api-http-push-tests` | standard | false | - |
+| 10 | `datatransfer-api-http-push-tests` | dcp | true | true |
+| 11 | `negotiation-api-with-counteroffer-tests` | standard | false | - |
+| 12 | `api-endpoints-tenant-tests` | standard | false | - |
+| 13 | `dcp-credential-issuance-tests` | dcp | true | - |
 
 Each entry also sets `collection` (path to the Newman collection) and `docker-compose-file`.
 `dcp-credential-issuance-tests` does not set `requires-vc` because issuing credentials is what it
 tests.
+
+`fresh-catalog-dual-transfer-tests` logs in to both standard-mode connectors, creates run-unique
+catalog resources and an artifact in `engineering-a`, then performs separate negotiations for
+HTTP-PULL and HTTP-PUSH. It verifies the transferred bytes on the consumer. Its static collection-ID
+check runs with `node --test`; Newman adds a 500 ms inter-request delay for transfer polling. The
+test job removes only the pre-seeded `engineering-a` catalog from its disposable MongoDB before the
+collection runs, because catalog management attaches new resources to the tenant's first catalog.
+The collection also checks that no catalog exists before setup. Do not apply that database cleanup
+to a live or shared environment.
 
 ### Matrix parameters
 
