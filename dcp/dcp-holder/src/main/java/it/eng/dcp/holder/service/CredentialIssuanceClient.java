@@ -7,10 +7,14 @@ import it.eng.dcp.common.audit.DcpAuditEventType;
 import it.eng.dcp.common.client.SimpleOkHttpRestClient;
 import it.eng.dcp.common.config.DidDocumentConfig;
 import it.eng.dcp.common.model.*;
+import it.eng.dcp.common.service.IssuerTrustService;
 import it.eng.dcp.common.service.audit.DcpAuditEventPublisher;
 import it.eng.dcp.common.service.did.DidResolverService;
 import it.eng.dcp.common.service.sts.SelfIssuedIdTokenService;
+import it.eng.dcp.common.util.DidUrlConverter;
 import it.eng.dcp.holder.exception.IssuerServiceNotFoundException;
+import it.eng.dcp.holder.model.CredentialStatusRecord;
+import it.eng.dcp.holder.repository.CredentialStatusRepository;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
 import okhttp3.Request;
@@ -29,6 +33,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -39,6 +44,7 @@ import java.util.UUID;
 public class CredentialIssuanceClient {
 
     private static final String HOLDER_SOURCE = "holder";
+    private static final String PENDING_STATUS_DESCRIPTION = "Awaiting issuer approval";
 
     // replaced RestTemplate with OkHttpRestClient
     private final SimpleOkHttpRestClient rest;
@@ -47,6 +53,8 @@ public class CredentialIssuanceClient {
     private final DidDocumentConfig config;
     private final DidResolverService didResolverService;
     private final DcpAuditEventPublisher auditPublisher;
+    private final CredentialStatusRepository statusRepository;
+    private final IssuerTrustService issuerTrustService;
 
     @Value("${dcp.allow-insecure-http:false}")
     private boolean allowInsecureHttp;
@@ -62,12 +70,56 @@ public class CredentialIssuanceClient {
                                     @Qualifier("selfIssuedIdTokenService") SelfIssuedIdTokenService tokenService,
                                     DidDocumentConfig config,
                                     DidResolverService didResolverService,
-                                    DcpAuditEventPublisher auditPublisher) {
+                                    DcpAuditEventPublisher auditPublisher,
+                                    CredentialStatusRepository statusRepository,
+                                    IssuerTrustService issuerTrustService) {
         this.rest = rest;
         this.tokenService = tokenService;
         this.config = config;
         this.didResolverService = didResolverService;
         this.auditPublisher = auditPublisher;
+        this.statusRepository = statusRepository;
+        this.issuerTrustService = issuerTrustService;
+    }
+
+    /**
+     * Returns the configured default issuer DID ({@code dcp.issuer.location}), if present and non-blank.
+     *
+     * @return optional default issuer DID
+     */
+    public Optional<String> getDefaultIssuerDid() {
+        return Optional.ofNullable(issuerDid).filter(did -> !did.isBlank());
+    }
+
+    /**
+     * Resolves and validates the target issuer DID.
+     *
+     * <p>When {@code requestedIssuerDid} is null or blank, falls back to the configured default
+     * {@code dcp.issuer.location}. When provided, validates that it is a {@code did:web:} DID and that it is
+     * either the configured default issuer or registered in {@link IssuerTrustService}.
+     *
+     * @param requestedIssuerDid optional issuer DID override
+     * @return the validated issuer DID to contact
+     * @throws IllegalArgumentException if {@code requestedIssuerDid} is not a {@code did:web:} DID
+     * @throws SecurityException if {@code requestedIssuerDid} is not trusted
+     * @throws IllegalStateException if no override is provided and {@code dcp.issuer.location} is not configured
+     */
+    public String resolveTargetIssuerDid(String requestedIssuerDid) {
+        if (requestedIssuerDid == null || requestedIssuerDid.isBlank()) {
+            requireIssuerDid();
+            return issuerDid;
+        }
+        String trimmed = requestedIssuerDid.strip();
+        if (!trimmed.startsWith("did:web:")) {
+            throw new IllegalArgumentException(
+                    "issuerDid must be a valid did:web DID (for example did:web:issuer.example.com); got: " + trimmed);
+        }
+        boolean matchesDefault = issuerDid != null && !issuerDid.isBlank()
+                && DidUrlConverter.compareDids(trimmed, issuerDid);
+        if (!matchesDefault && !issuerTrustService.isTrustedIssuer(trimmed)) {
+            throw new SecurityException("Issuer DID is not trusted: " + trimmed);
+        }
+        return trimmed;
     }
 
     /**
@@ -212,9 +264,10 @@ public class CredentialIssuanceClient {
     }
 
     /**
-     * Sends a credential request to the issuer's /credentials endpoint.
+     * Sends a credential request to the default issuer's /credentials endpoint.
      *
-     * <p>Returns Location header (status URL) on 201/202 response.
+     * <p>Persists an initial {@link CredentialStatus#PENDING} status record and returns the Location header
+     * (status URL) on 201/202 response.
      *
      * @param credentialObjectIds the list of credential object IDs to request
      * @param participant the participant that authenticates the request with its Self-Issued ID Token
@@ -223,20 +276,42 @@ public class CredentialIssuanceClient {
      * @throws RuntimeException if the request fails
      */
     public String requestCredential(List<String> credentialObjectIds, ParticipantContext participant) {
+        return submitCredentialRequest(credentialObjectIds, null, participant).getStatusUrl();
+    }
+
+    /**
+     * Sends a credential request to the resolved trusted issuer's /credentials endpoint and persists a
+     * {@link CredentialStatus#PENDING} {@link CredentialStatusRecord} for correlation and tracking.
+     *
+     * @param credentialObjectIds the list of credential object IDs to request
+     * @param targetIssuerDid optional trusted issuer DID override; null or blank uses {@code dcp.issuer.location}
+     * @param participant the participant that authenticates the request with its Self-Issued ID Token
+     * @return the persisted {@link CredentialStatusRecord}
+     * @throws IllegalArgumentException if credentialObjectIds is null/empty or targetIssuerDid is malformed
+     * @throws SecurityException if targetIssuerDid is not trusted
+     * @throws RuntimeException if the request fails
+     */
+    public CredentialStatusRecord submitCredentialRequest(List<String> credentialObjectIds,
+                                                          String targetIssuerDid,
+                                                          ParticipantContext participant) {
         if (credentialObjectIds == null || credentialObjectIds.isEmpty()) {
             throw new IllegalArgumentException("credentialObjectIds (non-empty list) is required");
         }
 
+        String effectiveIssuerDid = resolveTargetIssuerDid(targetIssuerDid);
+
         // Discover issuer service URL from DID document
-        String issuerBase = discoverIssuerService();
-        String url = issuerBase.endsWith("/") ? issuerBase + DCPConstants.ISSUER_CREDENTIALS_PATH.substring(1) : issuerBase + DCPConstants.ISSUER_CREDENTIALS_PATH;
+        String issuerBase = discoverIssuerService(effectiveIssuerDid);
+        String url = issuerBase.endsWith("/")
+                ? issuerBase + DCPConstants.ISSUER_CREDENTIALS_PATH.substring(1)
+                : issuerBase + DCPConstants.ISSUER_CREDENTIALS_PATH;
 
         // Build request body: CredentialRequestMessage wrapper with requestId
         String requestId = UUID.randomUUID().toString();
         String holderPid = UUID.randomUUID().toString();
         List<CredentialRequestMessage.CredentialReference> credentialRefs = credentialObjectIds.stream()
-            .map(id -> CredentialRequestMessage.CredentialReference.Builder.newInstance().id(id).build())
-            .toList();
+                .map(id -> CredentialRequestMessage.CredentialReference.Builder.newInstance().id(id).build())
+                .toList();
         CredentialRequestMessage req = CredentialRequestMessage.Builder.newInstance()
                 .requestId(requestId)
                 .holderPid(holderPid)
@@ -245,12 +320,12 @@ public class CredentialIssuanceClient {
 
         // Create token for issuer audience if possible
         // Use the issuer DID as audience; tokenService may return null if not configured
-        String accessToken = tokenService.createAccessTokenWithScopes(issuerDid, participant);
+        String accessToken = tokenService.createAccessTokenWithScopes(effectiveIssuerDid, participant);
         String token = null;
         try {
-            token = tokenService.createAndSignToken(issuerDid, accessToken, participant);
+            token = tokenService.createAndSignToken(effectiveIssuerDid, accessToken, participant);
         } catch (Exception e) {
-            log.debug("No token could be created for issuer audience {}: {}", issuerDid, e.getMessage());
+            log.debug("No token could be created for issuer audience {}: {}", effectiveIssuerDid, e.getMessage());
         }
 
         try {
@@ -278,16 +353,28 @@ public class CredentialIssuanceClient {
                 if ((code == HttpStatus.CREATED.value()) || (code == HttpStatus.ACCEPTED.value()) || (code >= 200 && code < 300)) {
                     String location = response.header(HttpHeaders.LOCATION);
                     String statusUrl = (location != null && !location.isBlank()) ? location : url;
+                    CredentialStatusRecord pendingRecord = CredentialStatusRecord.Builder.newInstance()
+                            .participantContextId(participant.id())
+                            .requestId(requestId)
+                            .holderPid(holderPid)
+                            .issuerDid(effectiveIssuerDid)
+                            .credentialIds(credentialObjectIds)
+                            .statusUrl(statusUrl)
+                            .status(CredentialStatus.PENDING)
+                            .statusDescription(PENDING_STATUS_DESCRIPTION)
+                            .savedCount(0)
+                            .build();
+                    CredentialStatusRecord savedRecord = statusRepository.save(pendingRecord);
                     auditPublisher.publishEvent(
                             participant.id(),
                             DcpAuditEventType.CREDENTIAL_REQUESTED,
-                            "Credential request submitted for " + credentialObjectIds.size() + " credential(s) to issuer: " + issuerDid,
+                            "Credential request submitted for " + credentialObjectIds.size() + " credential(s) to issuer: " + effectiveIssuerDid,
                             HOLDER_SOURCE,
-                            null, issuerDid,
+                            null, effectiveIssuerDid,
                             credentialObjectIds,
                             requestId,
                             Map.of("credentialIds", credentialObjectIds, "statusUrl", statusUrl, "requestId", requestId));
-                    return statusUrl;
+                    return savedRecord;
                 }
                 String respBody = null;
                 try {
@@ -300,9 +387,9 @@ public class CredentialIssuanceClient {
                 auditPublisher.publishEvent(
                         participant.id(),
                         DcpAuditEventType.CREDENTIAL_REQUEST_FAILED,
-                        "Credential request failed for issuer: " + issuerDid + ", HTTP " + code,
+                        "Credential request failed for issuer: " + effectiveIssuerDid + ", HTTP " + code,
                         HOLDER_SOURCE,
-                        null, issuerDid,
+                        null, effectiveIssuerDid,
                         credentialObjectIds,
                         requestId,
                         Map.of("credentialIds", credentialObjectIds, "requestId", requestId,
@@ -314,9 +401,9 @@ public class CredentialIssuanceClient {
             auditPublisher.publishEvent(
                     participant.id(),
                     DcpAuditEventType.CREDENTIAL_REQUEST_FAILED,
-                    "Credential request failed with exception for issuer: " + issuerDid,
+                    "Credential request failed with exception for issuer: " + effectiveIssuerDid,
                     HOLDER_SOURCE,
-                    null, issuerDid,
+                    null, effectiveIssuerDid,
                     credentialObjectIds,
                     requestId,
                     Map.of("credentialIds", credentialObjectIds, "requestId", requestId, "reason", e.getMessage()));
