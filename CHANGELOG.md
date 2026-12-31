@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Multi-tenant, DCP-gated Holder management REST APIs (`/api/v1/dcp/**`) and always-on runtime capability discovery (`GET /api/v1/dcp/status`):
+  - Consolidated all Holder administration endpoints under `/api/v1/dcp/**` in `DCPAPIController` (DID document, signing key inventory & rotation, trusted issuers, issuer metadata, credential request submission/listing/detail/refresh, and wallet credential listing/detail with optional live revocation check) backed by `HolderAdminService` and immutable Java 21 Record DTOs; removed legacy `/api/did/**` and `/api/key/**` controllers and endpoint entries.
+  - Extended `CredentialStatusRecord` and `CredentialStatusRepository` with `PENDING` persistence at request submission and in-place correlation on `ISSUED`/`REJECTED` delivery; added participant-scoped wallet queries on `VerifiableCredentialRepository`, `IssuerTrustService.getAllTrustedIssuers()`, and `KeyMetadataService.listKeys(participantContextId)`.
+  - Added `DcpHolderHostEnvironmentPostProcessor` in `connector` to bridge `application.auth.dcp.enabled` to `dcp.holder.enabled` when not explicitly configured, and `DcpCapabilitiesController` (`GET /api/v1/dcp/status`, accessible to `ROLE_ADMIN` and `ROLE_SUPER_ADMIN`) while restricting tenant-scoped `/api/v1/dcp/**` Holder management routes to `ROLE_ADMIN`.
+  - Added `DcpHolderManagementIT` and `DcpHolderManagementDisabledIT` integration tests and documented `GET /api/v1/dcp/status` in `connector-docs.yaml`.
 - DCP Issuer Verifiable Credential Definition CRUD, Hybrid Claims, Cascade Revocation & Admin UI:
   - MongoDB-backed `CredentialDefinition` (`credential_definitions`) and `IssuedCredential` (`issued_credentials`) models and participant-scoped repositories in `dcp-issuer`, with JSON seed-if-empty startup bootstrap (`initial-credential-definitions.json`, configurable via `dcp.issuer.credential-definitions.seed-location`).
   - `DefinitionDrivenCredentialGenerator` supporting `Map<String, ?>` claims in VC 1.1 and VC 2.0 JWTs, merging `defaultClaims` with approval-time `customClaims`, enforcing `ClaimRule`s (`required`, `overridable`, `allowedValues`, regex `pattern`), and protecting reserved key `id`.

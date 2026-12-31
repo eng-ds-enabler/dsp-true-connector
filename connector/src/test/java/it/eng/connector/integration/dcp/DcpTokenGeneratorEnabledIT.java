@@ -20,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code /api/**} zone and requires an admin.
  */
 @TestPropertySource(properties = {
+        "dcp.holder.enabled=true",
         "dcp.dev.token-generator.enabled=true",
         "dcp.connector-did=did:web:localhost%3A8080:test",
         // the packaged jar under test excludes *.p12, so read the keystore from the module directory
