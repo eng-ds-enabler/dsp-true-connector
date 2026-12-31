@@ -975,7 +975,8 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
     void holderCredentialRequestApi_discoversIssuerServiceFromIssuerDid() {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<List<String>> request = new HttpEntity<>(List.of(getAnyCredentialId()), headers);
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(
+                Map.of("credentialIds", List.of(getAnyCredentialId())), headers);
 
         ResponseEntity<Map<String, Object>> response = getHolderAdminClient().exchange(
                 "/api/v1/dcp/credentials/request",
@@ -985,11 +986,12 @@ class DcpCredentialFlowTestE2E extends DcpTestEnvironment {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode(), () -> "Body: " + response.getBody());
         assertNotNull(response.getBody());
-        String statusUrl = String.valueOf(response.getBody().get("statusUrl"));
-        assertTrue(statusUrl.contains("/issuer/requests/"), () -> "Unexpected status URL: " + statusUrl);
-        log.info("Holder credential request created at the issuer, status URL: {}", statusUrl);
+        String requestId = String.valueOf(response.getBody().get("requestId"));
+        assertNotNull(requestId);
+        assertFalse(requestId.isBlank(), () -> "Unexpected empty requestId: " + response.getBody());
+        log.info("Holder credential request created at the issuer, requestId: {}", requestId);
 
         // Do not leave a pending request behind in the shared issuer database
-        rejectRequest(statusUrl.substring(statusUrl.lastIndexOf('/') + 1), "e2e cleanup");
+        rejectRequest(requestId, "e2e cleanup");
     }
 }

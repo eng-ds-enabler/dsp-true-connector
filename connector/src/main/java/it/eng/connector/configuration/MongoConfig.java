@@ -6,6 +6,7 @@ import it.eng.catalog.model.Action;
 import it.eng.catalog.model.LeftOperand;
 import it.eng.catalog.model.Operator;
 import org.bson.Document;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -27,6 +28,12 @@ import java.util.Arrays;
         "it.eng.datatransfer.repository"})
 
 public class MongoConfig {
+
+    @Configuration
+    @ConditionalOnProperty(name = "dcp.holder.enabled", havingValue = "false")
+    @EnableMongoRepositories(basePackages = "it.eng.dcp.common.repository")
+    static class DcpCommonMongoFallbackConfig {
+    }
     @Bean
     public AuditorAware<String> auditorProvider() {
         return new AuditorAwareImpl();

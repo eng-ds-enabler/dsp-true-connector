@@ -56,7 +56,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Integration coverage for tenant-scoped DCP Holder routes.
  */
-@TestPropertySource(properties = "dcp.participant.resolver=path")
+@TestPropertySource(properties = {
+        "dcp.participant.resolver=path",
+        "application.auth.dcp.enabled=true"
+})
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "server.port=0")
@@ -152,14 +155,14 @@ class DcpHolderTenantIsolationIT extends AbstractTenantIsolationIT {
         mockMvc.perform(post("/api/v1/dcp/credentials/request")
                         .with(adminOf(TENANT_A))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("[]"))
+                        .content("{\"credentialIds\":[]}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("A tenant admin cannot delegate Holder administration to another tenant")
     void holderAdminRequestCannotSelectAnotherTenant() throws Exception {
-        mockMvc.perform(get("/api/did")
+        mockMvc.perform(get("/api/v1/dcp/did")
                         .with(adminOf(TENANT_A))
                         .header(TenantContextHolder.HEADER_X_TENANT_ID, TENANT_B))
                 .andExpect(status().isForbidden());

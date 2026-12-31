@@ -82,7 +82,7 @@ class TenantParticipantContextConfigurationTest {
                                 .resolve(new MockHttpServletRequest("GET", "/api/v1/dcp/issuer-metadata")))
                                 .contains("tenant-a");
                         assertThat(context.getBean(ParticipantContextResolver.class)
-                                .resolve(new MockHttpServletRequest("GET", "/api/did")))
+                                .resolve(new MockHttpServletRequest("GET", "/api/v1/dcp/did")))
                                 .contains("tenant-a");
                     } finally {
                         TenantContextHolder.clear();
